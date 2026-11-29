@@ -1,6 +1,6 @@
 [project]
 name = "mono"
-version = "0.1.8"
+version = "0.1.9"
 description = "Build the Sotiak Mono programming font based on Iosevka and BIZ UD Gothic."
 readme = "README.md"
 license = "OFL-1.1"
