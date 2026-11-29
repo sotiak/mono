@@ -153,7 +153,6 @@ class FontTests(unittest.TestCase):
                     len(out_table.LookupList.Lookup), len(base_table.LookupList.Lookup)
                 )
                 hybrid = {"a", "f", "y", "g"} if style in ("Italic", "BoldItalic") else set()
-                single_g = {"g"} if style in ("Regular", "Bold") else set()
                 proto = {"v", "V", "w", "W", "A"}
                 flat_t = {"t"}
                 wider = {"r"}
@@ -165,7 +164,6 @@ class FontTests(unittest.TestCase):
                 shoulders = {"n", "h"} if style in ("Regular", "Bold") else set()
                 affected = (
                     set(hybrid)
-                    | single_g
                     | proto
                     | flat_t
                     | wider
@@ -180,8 +178,7 @@ class FontTests(unittest.TestCase):
                 # their hints are restored; the donor check covers them. f's
                 # crossbar is raised, so it is checked against i instead.
                 rebuilt = (
-                    single_g
-                    | proto
+                    proto
                     | flat_t
                     | wider
                     | serifs
@@ -403,17 +400,13 @@ class FontTests(unittest.TestCase):
                 self.assertEqual([list(point) for point in points], spec["points"])
                 self.assertEqual(list(ends), spec["ends"])
 
-    def test_upright_single_storey_g_centered(self):
+    def test_upright_g_is_double_storey(self):
         for style in ("Regular", "Bold"):
             with self.subTest(style=style), TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
-                name = font.getBestCmap()[ord("g")]
-                glyph = font["glyf"][name]
-                advance = font["hmtx"][name][0]
-                self.assertAlmostEqual((glyph.xMin + glyph.xMax) / 2, advance / 2, delta=1)
-                points, _, _ = glyph.getCoordinates(font["glyf"])
-                top = max(range(len(points)), key=lambda index: points[index][0])
-                x_height = font["glyf"][font.getBestCmap()[ord("x")]].yMax
-                self.assertEqual(points[top][1], x_height)
+                glyph = font["glyf"][font.getBestCmap()[ord("g")]]
+                glyph.recalcBounds(font["glyf"])
+                self.assertEqual(glyph.numberOfContours, 3)
+                self.assertLess(glyph.yMin, 0)
 
     def test_japanese_italic(self):
         for style, roman in (("Italic", "Regular"), ("BoldItalic", "Bold")):

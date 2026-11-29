@@ -341,32 +341,6 @@ def copy_true_italic(font, style, cmap):
         refresh_composites(font, {cmap[ord(char)] for char in "afyg"})
 
 
-def copy_single_storey_g(font, style, cmap):
-    """Unslant the true-italic g for the upright Regular and Bold faces."""
-    if style not in ("Regular", "Bold"):
-        return
-    donor_style = "Italic" if style == "Regular" else "BoldItalic"
-    with TTFont(INPUT / f"Iosevka-{donor_style}True.ttf") as donor:
-        target = cmap[ord("g")]
-        source = donor.getBestCmap()[ord("g")]
-        points, ends, flags = donor["glyf"][source].getCoordinates(donor["glyf"])
-        advance = donor["hmtx"][source][0]
-        if advance != font["hmtx"][target][0]:
-            raise ValueError(f"{style}: single-storey g advance differs from Iosevka")
-        slope = math.tan(math.radians(9))
-        unslanted = [(otRound(x - slope * y), otRound(y)) for x, y in points]
-        # Unslanting about the baseline pulls the ink left; recenter it in the cell.
-        left = min(x for x, _ in unslanted)
-        right = max(x for x, _ in unslanted)
-        dx = otRound((advance - left - right) / 2)
-        glyph = make_glyph(((x + dx, y) for x, y in unslanted), ends, flags)
-        glyph.recalcBounds(font["glyf"])
-        normalize_overlap(glyph)
-        font["glyf"][target] = glyph
-        font["hmtx"][target] = (advance, glyph.xMin)
-        refresh_composites(font, {target})
-
-
 def copy_proto_glyphs(font, style, cmap):
     """Use 0xProto's wide-interior v/V/w/W/A, fitted to the cell and weight."""
     glyf = font["glyf"]
@@ -924,17 +898,19 @@ def add_script_variants(font, style, cmap):
 
 
 def sweep_gj_tails(font, style, cmap):
-    """Replace the g/j hooks with JetBrains-style horizontal feet."""
+    """Replace the italic g and j hooks with JetBrains-style horizontal feet."""
     glyf = font["glyf"]
     metrics = font["hmtx"].metrics
     top = TAIL_TOP[style]
     slant = math.tan(math.radians(9)) if style in ("Italic", "BoldItalic") else 0
     roots = set()
-    targets = (
-        ("g", cmap[ord("g")], 2),
+    targets = [
         ("j", cmap[ord("j")], 2),
         ("j", cmap[0x0237], 1),
-    )
+    ]
+    # Upright g keeps Iosevka's double-storey bowl; only the italic g gets the foot.
+    if style in ("Italic", "BoldItalic"):
+        targets.insert(0, ("g", cmap[ord("g")], 2))
     for family, target, contours in targets:
         top_keep, bottom_keep = TAIL_POINTS[style][family]
         source = glyf[target]
@@ -1139,7 +1115,6 @@ def build_face(
         metrics = font["hmtx"].metrics
         disable_ligatures(font)
         copy_true_italic(font, style, cmap)
-        copy_single_storey_g(font, style, cmap)
         copy_proto_glyphs(font, style, cmap)
         copy_flat_t(font, style, cmap)
         copy_italic_k(font, style, cmap)
