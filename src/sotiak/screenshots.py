@@ -2,8 +2,9 @@
 
 import shutil
 
-from mono.paths import IMAGES
-from mono.site import SITE
+from common.paths import IMAGES
+
+from .site import SITE
 
 SHEETS = {"hero": 220, "design": 420, "features": 600}
 

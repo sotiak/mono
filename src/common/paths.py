@@ -1,4 +1,4 @@
-"""Project and asset locations for the Sotiak Mono font build."""
+"""Project and asset locations shared by the font builds."""
 
 from pathlib import Path
 

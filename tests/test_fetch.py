@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from mono import fetch
+from common import fetch
 
 
 def test_verify_inputs_checks_lock_and_files(
@@ -12,7 +12,7 @@ def test_verify_inputs_checks_lock_and_files(
     sources = {"iosevka": {"version": "1"}}
     monkeypatch.setattr(fetch, "_sources", lambda: sources)
     expected = fetch._expected_files()
-    assert len(expected) == 9
+    assert len(expected) == 10
 
     with pytest.raises(ValueError, match="lock"):
         fetch.verify_inputs(tmp_path)
@@ -41,3 +41,12 @@ def test_biz_extracts_ttfs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     fetch._fetch_biz({"url": "https://example.test"}, tmp_path, tmp_path)
     for name in ("BIZUDGothic-Regular.ttf", "BIZUDGothic-Bold.ttf"):
         assert (tmp_path / name).read_bytes() == b"font"
+
+
+def test_noto_downloads_vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def download(url: str, dest: Path, source: object) -> None:
+        dest.write_bytes(b"font")
+
+    monkeypatch.setattr(fetch, "_download", download)
+    fetch._fetch_noto({"url": "https://example.test"}, tmp_path, tmp_path)
+    assert (tmp_path / "NotoSansMono-VF.ttf").read_bytes() == b"font"

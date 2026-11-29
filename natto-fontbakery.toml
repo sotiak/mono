@@ -1,0 +1,11 @@
+# Universal-profile checks Natto intentionally does not satisfy.
+exclude_checks = [
+  "base_has_width", # U+1CEB3 is a zero-width legacy-computing overlay.
+  "whitespace_ink", # U+3000 is drawn on purpose by default; ss20 inverts it.
+  "case_mapping", # Noto Sans Mono itself lacks these case counterparts.
+  "missing_small_caps_glyphs", # Noto Sans Mono's smcp/c2sc coverage is incomplete.
+]
+
+["name/repeating_characters"]
+# The embedded OFL text keeps its decorative ---- rules and double spaces.
+name_ids_to_be_skipped = [13]

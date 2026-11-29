@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    tags: ["v*", "natto-v*"]
   pull_request:
   workflow_dispatch:
 
@@ -33,9 +33,19 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           version=$(nix develop --command uv run --locked python -c \
-            'from mono.build import project_version; print(project_version())')
+            'from sotiak.build import project_version; print(project_version())')
           if [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
             echo "::error::Tag ${GITHUB_REF_NAME} does not match pyproject version ${version}"
+            exit 1
+          fi
+
+      - name: Verify Natto tag matches version
+        if: startsWith(github.ref, 'refs/tags/natto-v')
+        run: |
+          version=$(nix develop --command uv run --locked python -c \
+            'from natto.build import version; print(version())')
+          if [ "${GITHUB_REF_NAME#natto-v}" != "$version" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match Natto version ${version}"
             exit 1
           fi
 
@@ -43,7 +53,9 @@ jobs:
         run: nix develop --command pre-commit run --all-files
 
       - name: Build fonts
-        run: nix develop --command uv run --locked build
+        run: |
+          nix develop --command uv run --locked build
+          nix develop --command uv run --locked build-natto
 
       - name: Build specimen
         run: nix develop --command uv run --locked site
@@ -52,12 +64,12 @@ jobs:
         run: nix develop --command uv run --locked pytest
 
       - name: Check fonts with fontspector
-        run: >-
-          nix develop --command fontspector --configuration fontbakery.toml
-          dist/SotiakMono-*.ttf
+        run: |
+          nix develop --command fontspector --configuration fontbakery.toml dist/SotiakMono-*.ttf
+          nix develop --command fontspector --configuration natto-fontbakery.toml dist/Natto-*.ttf
 
       - name: Upload dist
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -111,10 +123,45 @@ jobs:
         run: |
           cd dist
           sha256sum SotiakMono-*.ttf > SHA256SUMS
-          zip -r "../SotiakMono-${GITHUB_REF_NAME}.zip" . -x 'site/*'
+          zip -r "../SotiakMono-${GITHUB_REF_NAME}.zip" \
+            SotiakMono-*.ttf SHA256SUMS LICENSE BIZ-OFL.txt Iosevka-OFL.txt \
+            0xProto-OFL.txt JetBrainsMono-OFL.txt nerd
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: gh release create "$GITHUB_REF_NAME" "SotiakMono-${GITHUB_REF_NAME}.zip" --generate-notes --verify-tag
+
+  natto-release:
+    if: startsWith(github.ref, 'refs/tags/natto-v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download dist
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Create release archive
+        run: |
+          cd dist
+          version="${GITHUB_REF_NAME#natto-v}"
+          sha256sum Natto-*.ttf > SHA256SUMS
+          zip -r "../Natto-v${version}.zip" \
+            Natto-*.ttf SHA256SUMS LICENSE BIZ-OFL.txt NotoSansMono-OFL.txt nerd
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${GITHUB_REF_NAME#natto-v}"
+          gh release create "$GITHUB_REF_NAME" "Natto-v${version}.zip" \
+            --title "Natto v${version}" \
+            --notes "Noto Sans Monoの欧文とBIZ UDゴシックの和文を組み合わせたNatto。Regular/Bold、Nerd Fonts対応。" \
+            --generate-notes --verify-tag

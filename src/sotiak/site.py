@@ -9,8 +9,9 @@ from fontTools import subset
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 
-from mono.build import FILE_PREFIX, project_version
-from mono.paths import DIST, INPUT, LICENSE, LICENSES, PROJECT_ROOT
+from common.paths import DIST, INPUT, LICENSE, LICENSES, PROJECT_ROOT
+
+from .build import FILE_PREFIX, project_version
 
 SITE = DIST / "site"
 STYLES = {

@@ -3,8 +3,9 @@ from io import BytesIO
 import pytest
 from fontTools.ttLib import TTFont
 
-from mono.build import FILE_PREFIX, font_revision, set_names
-from mono.paths import INPUT
+from common.font import font_revision
+from common.paths import INPUT
+from sotiak.build import FILE_PREFIX, set_names
 
 
 def test_serialized_versions_increase():

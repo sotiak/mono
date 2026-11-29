@@ -9,21 +9,18 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
-from mono.build import (
+from common.font import font_revision, normalize_overlap, sanitize_glyph_name
+from common.paths import CONFIG, DIST, INPUT
+from sotiak.build import (
     FAMILY,
     FILE_PREFIX,
-    INPUT,
     STYLE_LABELS,
     STYLES,
     build_face,
-    font_revision,
-    normalize_overlap,
     project_version,
-    sanitize_glyph_name,
     source_paths,
 )
-from mono.glyphs import VARIANTS
-from mono.paths import CONFIG, DIST
+from sotiak.glyphs import VARIANTS
 
 CFG = tomllib.loads(CONFIG.read_text())
 JP = CFG["japanese"]

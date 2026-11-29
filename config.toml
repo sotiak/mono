@@ -9,3 +9,8 @@ italic_strength = 0  # Italicの日本語だけに適用。0で従来の太さ
 [glyphs]
 visible_fullwidth_space = true  # U+3000の既定表示。ss20で反転
 nerd_icons = true  # 私用領域のアイコンを半角1セルで追加
+
+[natto]
+version = "0.1.0"
+regular_weight = 385  # Noto Sans Monoの可変軸。BIZ UD Gothic Regularの画線に合わせる
+bold_weight = 585  # 同Bold。素の700は和文より重い

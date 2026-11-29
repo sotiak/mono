@@ -1,4 +1,4 @@
-"""Regenerate src/mono/proto_variants.py from 0xProto's wide-interior glyphs.
+"""Regenerate src/sotiak/proto_variants.py from 0xProto's wide-interior glyphs.
 
 Download 0xProto_2_502.zip from the pinned release, then run:
 
@@ -16,7 +16,7 @@ FACES = {
     "Italic": "0xProto-Italic.ttf",
 }
 GLYPHS = "vVwWA"
-OUTPUT = Path(__file__).parent.parent / "src/mono/proto_variants.py"
+OUTPUT = Path(__file__).parent.parent / "src/sotiak/proto_variants.py"
 WIDTH = 100
 
 HEADER = '''"""0xProto wide-interior glyphs used by Sotiak Mono.

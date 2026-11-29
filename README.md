@@ -21,6 +21,14 @@ Sotiak Monoは、IosevkaをベースにBIZ UDゴシックを組み合わせた�
   <img src=".github/images/specimen-features-light.png" alt="calt・ss01・ss19・ss20の有効・無効比較" width="880">
 </picture>
 
+## Natto
+
+Nattoは、Noto Sans Monoの欧文とBIZ UDゴシックの和文を組み合わせた別ファミリーです。欧文の字形と送り幅はNoto Sans Monoのまま使い、可変ウェイトだけを和文の画線に合わせて調整しています。Regular / Boldのみで、イタリック・合字・Texture Healingはありません（可視全角スペースとNerd Fontsは共通設定に従います）。
+
+- ビルド: `uv run build-natto`
+- 出力: `dist/Natto-*.ttf`
+- リリース: `config.toml`の`[natto].version`を上げて`natto-v*`タグをpush
+
 ## Development
 
 - Runtime, system library: Nix
@@ -37,17 +45,19 @@ uv sync
 
 ```sh
 uv run build
+uv run build-natto
 uv run pytest
 fontspector --configuration fontbakery.toml dist/SotiakMono-*.ttf
+fontspector --configuration natto-fontbakery.toml dist/Natto-*.ttf
 ```
 
 ### Build configuration
 
-`config.toml`でフォントビルド時のパラメータを設定できます。
+`config.toml`でフォントビルド時のパラメータを設定できます。`[natto]`はNattoのバージョンとNoto Sans Monoのウェイトを持ちます。
 
 ### Release publishing
 
-`pyproject.toml`で`project.version`を繰り上げてタグをpushします。 
+Sotiak Monoは`pyproject.toml`の`project.version`を繰り上げて`v*`タグを、Nattoは`config.toml`の`[natto].version`を繰り上げて`natto-v*`タグをpushします。 
 
 ## ライセンス
 

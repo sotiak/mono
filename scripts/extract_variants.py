@@ -1,4 +1,4 @@
-"""Regenerate src/mono/glyphs.py from Iosevka's variant glyphs.
+"""Regenerate src/sotiak/glyphs.py from Iosevka's variant glyphs.
 
 The PkgTTF-IosevkaSS03 input has no cv glyphs, so fetch the full package
 instead, unzip the four Extended faces, and point this script at them:
@@ -23,7 +23,7 @@ FACES = {
 }
 GLYPHS = {"t": "t.cv54-8", "M": "M.cv23-1", "u": "u.cv55-11"}
 ITALIC_GLYPHS = {"k": "k.cv46-26"}
-OUTPUT = Path(__file__).parent.parent / "src/mono/glyphs.py"
+OUTPUT = Path(__file__).parent.parent / "src/sotiak/glyphs.py"
 WIDTH = 100
 
 HEADER = '''"""Iosevka glyph variants used by the Sotiak Mono build.
