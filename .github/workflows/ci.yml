@@ -164,4 +164,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" "Natto-v${version}.zip" \
             --title "Natto v${version}" \
             --notes "Noto Sans Monoの欧文とBIZ UDゴシックの和文を組み合わせたNatto。Regular/Bold、Nerd Fonts対応。" \
-            --generate-notes --verify-tag
+            --generate-notes --latest=false --verify-tag
