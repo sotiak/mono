@@ -15,6 +15,7 @@ from common.paths import CONFIG, DIST, INPUT
 from sotiak.build import (
     FAMILY,
     FILE_PREFIX,
+    PROTO_LOWER,
     STYLE_LABELS,
     STYLES,
     build_face,
@@ -190,7 +191,7 @@ class FontTests(unittest.TestCase):
                     len(out_table.LookupList.Lookup), len(base_table.LookupList.Lookup)
                 )
                 hybrid = {"a", "f", "y", "g"} if style in ("Italic", "BoldItalic") else set()
-                proto = {"v", "V", "w", "W", "A"}
+                proto = {"v", "V", "w", "W", "A", "e", "c", "s"}
                 flat_t = {"t"}
                 wider = {"r"}
                 serifs = {"i", "j", "dotlessi", "uni0237"}
@@ -455,6 +456,24 @@ class FontTests(unittest.TestCase):
                         self.assertEqual(glyph.yMax, cap_height, char)
                     self.assertEqual(glyph.yMin, 0, char)
 
+    def test_proto_lower_fit_cell(self):
+        for style in STYLES:
+            with self.subTest(style=style), TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+                glyf = font["glyf"]
+                cmap = font.getBestCmap()
+                half = font["hmtx"][cmap[32]][0]
+                x_height = glyf[cmap[ord("x")]].yMax
+                for char in PROTO_LOWER:
+                    glyph = glyf[cmap[ord(char)]]
+                    glyph.recalcBounds(glyf)
+                    self.assertEqual(font["hmtx"][cmap[ord(char)]][0], half, char)
+                    self.assertAlmostEqual(
+                        (glyph.xMin + glyph.xMax) / 2, half / 2, delta=1, msg=char
+                    )
+                    self.assertGreater(glyph.yMax, x_height, char)
+                    self.assertLessEqual(glyph.yMax, x_height + 10, char)
+                    self.assertLess(glyph.yMin, 0, char)
+
     def test_italic_k_is_cursive(self):
         factor = height_factor(ord("k"), LOWER, CAP)
         for style in ("Italic", "BoldItalic"):
@@ -549,10 +568,18 @@ class FontTests(unittest.TestCase):
                         self.assertLess(changed.xMin, source.xMin)
                         self.assertGreater(changed.xMax, source.xMax)
                     else:
-                        self.assertAlmostEqual(
-                            changed.xMax - changed.xMin, source.xMax - source.xMin, delta=1
-                        )
+                        self.assertAlmostEqual(changed.xMin, source.xMin, delta=1)
+                        self.assertLess(changed.xMax, source.xMax)
                         self.assertEqual(face["hmtx"][alternate][0], face["hmtx"][base][0])
+                # i/l/t shrink from one side, matching 0xProto's Texture Healing.
+                for base in ("i", "l", "t"):
+                    source = glyf[base]
+                    changed = glyf[f"{base}.tlh.left"]
+                    source.recalcBounds(glyf)
+                    changed.recalcBounds(glyf)
+                    self.assertAlmostEqual(changed.xMin, source.xMin, delta=1, msg=base)
+                    self.assertLess(changed.xMax, source.xMax, base)
+                    self.assertEqual(face["hmtx"][f"{base}.tlh.left"][0], face["hmtx"][base][0])
                 # m grows symmetrically: left/right Texture Healing alternates
                 # are identical and share the base glyph's ink centre.
                 m_base = glyf["m"]
@@ -566,9 +593,6 @@ class FontTests(unittest.TestCase):
                     self.assertAlmostEqual((alternate.xMin + alternate.xMax) / 2, center, delta=1)
                     self.assertLess(alternate.xMin, m_base.xMin)
                     self.assertGreater(alternate.xMax, m_base.xMax)
-                # Diagonal-only w widens evenly from its anchoring left edge.
-                self.assertEqual(glyf["w.tlh.right"].xMin, glyf["w"].xMin)
-                self.assertGreater(glyf["w.tlh.right"].xMax, glyf["w"].xMax)
             self.assertIsNone(raster.getmask(" ").getbbox())
             self.assertAlmostEqual(raster.getlength("　"), raster.getlength("  "), delta=0.05)
             for line, cells in ROWS:
@@ -605,7 +629,7 @@ class FontTests(unittest.TestCase):
                     bytes(raster.getmask("self")),
                     bytes(raster.getmask("self", features=["ss01"])),
                 )
-            for text in ("im", "ml", "filming", "winning", "FT"):
+            for text in ("im", "ml", "mimi", "lml", "lim", "tm", "mt"):
                 self.assertNotEqual(
                     bytes(raster.getmask(text)),
                     bytes(raster.getmask(text, features=["-calt"])),

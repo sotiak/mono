@@ -1,6 +1,6 @@
 # Sotiak Mono
 
-Sotiak Monoは、Iosevkaの欧文にM PLUS 1の和文を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。記号の一部はBIZ UDゴシックで補完しています。
+Sotiak Monoは、Iosevkaの欧文に0xProtoの字形（v/V/w/W/A/e/c/s）を一部取り入れ、和文にM PLUS 1を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。記号の一部はBIZ UDゴシックで補完しています。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/specimen-hero-dark.png">

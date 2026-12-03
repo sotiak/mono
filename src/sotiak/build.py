@@ -58,15 +58,29 @@ STYLE_LABELS = {
     "Italic": "Italic",
     "BoldItalic": "Bold Italic",
 }
-TEXTURE_GIVE = ("i", "l", "j", "t", "f", "F", "I", "one", "seven")
-TEXTURE_TAKE = ("m", "w", "M", "W", "T", "at", "ampersand", "percent", "numbersign")
-# Texture Healing never rescales stems: give shifts, take moves its outer bands only.
-TEXTURE_GIVE_SHIFT = 0.1
-TEXTURE_TAKE_GROW = 0.1
+# 0xProto's Texture Healing set: i/l/t shrink, m expands.
+TEXTURE_SHRINK = ("i", "l", "t")
+TEXTURE_EXPAND = ("m",)
+TEXTURE_SHRINK_AMOUNT = 0.14
+TEXTURE_EXPAND_AMOUNT = 0.12
 TEXTURE_HOLD = 0.3
 TEXTURE_EDGE = 0.6
-# Diagonal-only glyphs widen evenly; band warping would thicken their legs.
-TEXTURE_SCALE_TAKE = ("w", "W")
+TEXTURE_SPACE_GIVERS = (
+    "period",
+    "comma",
+    "colon",
+    "semicolon",
+    "parenleft",
+    "parenright",
+    "braceleft",
+    "braceright",
+    "bracketleft",
+    "bracketright",
+    "quotesingle",
+    "quotedbl",
+    "grave",
+    "space",
+)
 TAIL_TOP = {"Regular": -149, "Bold": -122, "Italic": -149, "BoldItalic": -122}
 TAIL_POINTS = {
     "Regular": {"g": (12, 56), "j": (6, 25)},
@@ -74,32 +88,6 @@ TAIL_POINTS = {
     "Italic": {"g": (12, 56), "j": (12, 29)},
     "BoldItalic": {"g": (12, 56), "j": (12, 29)},
 }
-TEXTURE_STATIONARY = (
-    "space",
-    "period",
-    "comma",
-    "colon",
-    "semicolon",
-    "exclam",
-    "question",
-    "parenleft",
-    "parenright",
-    "bracketleft",
-    "bracketright",
-    "braceleft",
-    "braceright",
-    "slash",
-    "backslash",
-    "bar",
-    "hyphen",
-    "plus",
-    "equal",
-    "less",
-    "greater",
-    "quotedbl",
-    "quotesingle",
-    "grave",
-)
 SCRIPT_CHARS = "fklrsoO"
 SCRIPT_STRENGTH = 30  # Approximates Iosevka's Regular-to-Bold stem gain at 1000 UPM.
 # Top-serif left edges for i/j and their dotless forms: (Iosevka x, Sotiak Mono x).
@@ -167,10 +155,14 @@ SHOULDER_FACTORS = {
 # 0xProto's v/V/w/W/A fill more of the cell; thin them back to Sotiak Mono's
 # weight after scaling. BoldItalic borrows the Italic shapes and gains weight.
 PROTO_GLYPHS = "vVwWA"
+PROTO_LOWER = "ecs"
 PROTO_X_HEIGHT = 550
 PROTO_CAP_HEIGHT = 710
 PROTO_THIN = {"Regular": 14, "Bold": 19, "Italic": 14, "BoldItalic": 0}
-PROTO_STRENGTH = {"BoldItalic": 16}
+PROTO_STRENGTH = {"BoldItalic": 22}
+PROTO_THIN_OVERRIDES = {"Bold": {"v": 13, "V": 13, "w": -3, "W": -3, "A": 13}}
+PROTO_STRENGTH_OVERRIDES = {"BoldItalic": {"w": 28, "W": 28}}
+PROTO_LOWER_THIN = {"Regular": 0, "Bold": 11, "Italic": 0, "BoldItalic": 0}
 LIGATURES = (
     "***",
     "**",
@@ -391,11 +383,11 @@ def copy_proto_glyphs(font, style, cmap):
     x_height = glyf[cmap[ord("x")]].yMax
     cap_height = glyf[cmap[ord("H")]].yMax
     specs = PROTO_VARIANTS["Italic" if style == "BoldItalic" else style]
-    thin = PROTO_THIN[style]
-    strength = PROTO_STRENGTH.get(style, 0)
     roots = set()
     for char in PROTO_GLYPHS:
         spec = specs[char]
+        thin = PROTO_THIN_OVERRIDES.get(style, {}).get(char, PROTO_THIN[style])
+        strength = PROTO_STRENGTH_OVERRIDES.get(style, {}).get(char, PROTO_STRENGTH.get(style, 0))
         nominal = PROTO_X_HEIGHT if char.islower() else PROTO_CAP_HEIGHT
         target = x_height if char.islower() else cap_height
         scale_x = half / spec["advance"]
@@ -411,6 +403,44 @@ def copy_proto_glyphs(font, style, cmap):
         if strength:
             embolden(glyph, strength, 0)
         glyph.recalcBounds(glyf)
+        dx = otRound((half - glyph.xMin - glyph.xMax) / 2)
+        if dx:
+            glyph.coordinates.translate((dx, 0))
+        glyph.recalcBounds(glyf)
+        normalize_overlap(glyph)
+        target_name = cmap[ord(char)]
+        glyf[target_name] = glyph
+        metrics[target_name] = (half, glyph.xMin)
+        roots.add(target_name)
+    refresh_composites(font, roots)
+
+
+def copy_proto_lower(font, style, cmap):
+    """Use 0xProto's flatter e/c/s terminals, fitted to the cell and weight."""
+    glyf = font["glyf"]
+    metrics = font["hmtx"].metrics
+    half = metrics[cmap[32]][0]
+    specs = PROTO_VARIANTS["Italic" if style == "BoldItalic" else style]
+    thin = PROTO_LOWER_THIN[style]
+    strength = PROTO_STRENGTH.get(style, 0)
+    roots = set()
+    for char in PROTO_LOWER:
+        spec = specs[char]
+        target = glyf[cmap[ord(char)]].yMax
+        source_top = max(y for _, y in spec["points"])
+        scale = target / source_top
+        glyph = make_glyph(
+            ((otRound(x * scale), otRound(y * scale)) for x, y in spec["points"]),
+            spec["ends"],
+            spec["flags"],
+        )
+        glyph.recalcBounds(glyf)
+        if thin:
+            embolden(glyph, -thin, 0)
+            glyph.recalcBounds(glyf)
+        if strength:
+            embolden(glyph, strength, 0)
+            glyph.recalcBounds(glyf)
         dx = otRound((half - glyph.xMin - glyph.xMax) / 2)
         if dx:
             glyph.coordinates.translate((dx, 0))
@@ -824,28 +854,17 @@ def sweep_gj_tails(font, style, cmap):
 
 
 def add_texture_healing(font):
-    """Add Monaspace-style Texture Healing alternates and calt lookups."""
+    """Port 0xProto's i/l/t/m Texture Healing alternates and calt rules."""
     glyf = font["glyf"]
-    metrics = font["hmtx"].metrics
     alternates = []
 
-    def alternate(base, suffix, shift=0, grow_left=0, grow_right=0, scale=False):
+    def alternate(base, suffix, grow_left=0, grow_right=0):
         source = glyf[base]
         if source.numberOfContours <= 0:
             raise ValueError(f"texture healing: {base} is not a simple glyph")
         points, ends, flags = source.getCoordinates(glyf)
-        if shift:
-            moved = [(x + shift, y) for x, y in points]
-        elif scale:
-            factor = 1 + (grow_left + grow_right) / (source.xMax - source.xMin)
-            if grow_left and grow_right:
-                pivot = (source.xMin + source.xMax) / 2
-            else:
-                pivot = source.xMax if grow_left else source.xMin
-            moved = [(otRound(pivot + (x - pivot) * factor), y) for x, y in points]
-        elif grow_left or grow_right:
-            # Rigid bands: the outer stems translate, the centre stays put, and
-            # only the arches between them stretch.
+        if grow_left or grow_right:
+            # Move only the outer bands so stems keep their weight.
             middle = (source.xMin + source.xMax) / 2
             half = (source.xMax - source.xMin) / 2
             moved = []
@@ -866,30 +885,24 @@ def add_texture_healing(font):
         normalize_overlap(glyph)
         name = base + suffix
         glyf[name] = glyph
-        metrics[name] = (font["hmtx"][base][0], glyph.xMin)
+        font["hmtx"][name] = (font["hmtx"][base][0], glyph.xMin)
         alternates.append(name)
 
-    for base in TEXTURE_GIVE:
+    for base in TEXTURE_SHRINK:
         glyph = glyf[base]
-        room = font["hmtx"][base][0] - glyph.xMax
-        shift = otRound((glyph.xMax - glyph.xMin) * TEXTURE_GIVE_SHIFT)
-        alternate(base, ".tlh.left", shift=-min(shift, glyph.xMin))
-        alternate(base, ".tlh.right", shift=min(shift, room))
-    for base in TEXTURE_TAKE:
+        glyph.recalcBounds(glyf)
+        amount = otRound((glyph.xMax - glyph.xMin) * TEXTURE_SHRINK_AMOUNT)
+        alternate(base, ".tlh.left", grow_right=-amount)
+        alternate(base, ".tlh.right", grow_left=-amount)
+        alternate(base, ".tlh.both", grow_left=-amount, grow_right=-amount)
+    for base in TEXTURE_EXPAND:
         glyph = glyf[base]
-        grow = otRound((glyph.xMax - glyph.xMin) * TEXTURE_TAKE_GROW)
-        scale = base in TEXTURE_SCALE_TAKE
-        if base == "m":
-            # Keep m symmetric: one-sided growth makes its two arches visibly
-            # unbalanced next to punctuation and other letters. Split the same
-            # total growth evenly between both sides.
-            half = grow // 2
-            alternate(base, ".tlh.left", grow_left=half, grow_right=half, scale=scale)
-            alternate(base, ".tlh.right", grow_left=half, grow_right=half, scale=scale)
-        else:
-            alternate(base, ".tlh.left", grow_left=grow, scale=scale)
-            alternate(base, ".tlh.right", grow_right=grow, scale=scale)
-        alternate(base, ".tlh.both", grow_left=grow, grow_right=grow, scale=scale)
+        glyph.recalcBounds(glyf)
+        grow = otRound((glyph.xMax - glyph.xMin) * TEXTURE_EXPAND_AMOUNT)
+        half = grow // 2
+        alternate(base, ".tlh.left", grow_left=half, grow_right=half)
+        alternate(base, ".tlh.right", grow_left=half, grow_right=half)
+        alternate(base, ".tlh.both", grow_left=grow, grow_right=grow)
 
     order = list(font.getGlyphOrder())
     for name in alternates:
@@ -900,44 +913,85 @@ def add_texture_healing(font):
     def glyph_class(names):
         return " ".join(names)
 
-    give_left = [f"{name}.tlh.left" for name in TEXTURE_GIVE]
-    give_right = [f"{name}.tlh.right" for name in TEXTURE_GIVE]
-    take_left = [f"{name}.tlh.left" for name in TEXTURE_TAKE]
-    take_right = [f"{name}.tlh.right" for name in TEXTURE_TAKE]
-    take_both = [f"{name}.tlh.both" for name in TEXTURE_TAKE]
-    glyph_names = set(font.getGlyphOrder())
-    stationary = [name for name in TEXTURE_STATIONARY if name in glyph_names]
+    shrink_left = [f"{name}.tlh.left" for name in TEXTURE_SHRINK]
+    shrink_right = [f"{name}.tlh.right" for name in TEXTURE_SHRINK]
+    shrink_both = [f"{name}.tlh.both" for name in TEXTURE_SHRINK]
+    expand_left = [f"{name}.tlh.left" for name in TEXTURE_EXPAND]
+    expand_right = [f"{name}.tlh.right" for name in TEXTURE_EXPAND]
+    expand_both = [f"{name}.tlh.both" for name in TEXTURE_EXPAND]
     feature = f"""
-@give = [{glyph_class(TEXTURE_GIVE)}];
-@give_left = [{glyph_class(give_left)}];
-@give_right = [{glyph_class(give_right)}];
-@take = [{glyph_class(TEXTURE_TAKE)}];
-@take_left = [{glyph_class(take_left)}];
-@take_right = [{glyph_class(take_right)}];
-@take_both = [{glyph_class(take_both)}];
-@stationary = [{glyph_class(stationary)}];
+@defaults_expand = [{glyph_class(TEXTURE_EXPAND)}];
+@defaults_shrink = [{glyph_class(TEXTURE_SHRINK)}];
+@expanded_to_both = [{glyph_class(expand_both)}];
+@expanded_to_left = [{glyph_class(expand_left)}];
+@expanded_to_right = [{glyph_class(expand_right)}];
+@shrinked_to_both = [{glyph_class(shrink_both)}];
+@shrinked_to_left = [{glyph_class(shrink_left)}];
+@shrinked_to_right = [{glyph_class(shrink_right)}];
+@can_give_space_without_substitute = [{glyph_class(TEXTURE_SPACE_GIVERS)}];
 
 feature calt {{
-  lookup giveLeft {{ sub @give' @take by @give_left; }} giveLeft;
-  lookup giveRight {{ sub @take @give' by @give_right; }} giveRight;
-  lookup center {{ sub @give_left @take' @give_right by @take_both; }} center;
-  lookup takeLeft {{ sub @give_left @take' by @take_left; }} takeLeft;
-  lookup takeRight {{ sub @take' @give_right by @take_right; }} takeRight;
-  lookup stationaryLeft {{ sub @stationary @take' by @take_left; }} stationaryLeft;
-  lookup stationaryRight {{ sub @take' @stationary by @take_right; }} stationaryRight;
-  lookup stationaryLeftSecond {{
-    sub @give_left @take_left' @stationary by @take_both;
-  }} stationaryLeftSecond;
-  lookup stationaryRightSecond {{
-    sub @stationary @take_right' @give_right by @take_both;
-  }} stationaryRightSecond;
-  lookup stationaryCenter {{
-    sub @stationary @take_both' @stationary by @take_both;
-    sub @stationary @take_left' @stationary by @take_both;
-    sub @stationary @take_right' @stationary by @take_both;
-  }} stationaryCenter;
+  lookup expandRight_shrinkBoth_expandLeft {{
+    sub @defaults_expand' @defaults_shrink @defaults_expand by @expanded_to_right;
+    sub @expanded_to_right @defaults_shrink' @defaults_expand by @shrinked_to_both;
+    sub @expanded_to_right @shrinked_to_both @defaults_expand' by @expanded_to_left;
+  }} expandRight_shrinkBoth_expandLeft;
+
+  lookup shrinkLeft_expandBoth_shrinkRight {{
+    sub @defaults_shrink' @defaults_expand @defaults_shrink by @shrinked_to_left;
+    sub @shrinked_to_left @defaults_expand' @defaults_shrink by @expanded_to_both;
+    sub @shrinked_to_left @expanded_to_both @defaults_shrink' by @shrinked_to_right;
+  }} shrinkLeft_expandBoth_shrinkRight;
+
+  lookup canGiveSpaceWithoutSubstitute_expandBoth_shrinkRight {{
+    sub @can_give_space_without_substitute @defaults_expand' @defaults_shrink by @expanded_to_both;
+    sub @can_give_space_without_substitute @expanded_to_both @defaults_shrink' by @shrinked_to_right;
+  }} canGiveSpaceWithoutSubstitute_expandBoth_shrinkRight;
+
+  lookup shrinkLeft_expandBoth_canGiveSpaceWithoutSubstitute {{
+    sub @defaults_shrink' @defaults_expand @can_give_space_without_substitute by @shrinked_to_left;
+    sub @shrinked_to_left @defaults_expand' @can_give_space_without_substitute by @expanded_to_both;
+  }} shrinkLeft_expandBoth_canGiveSpaceWithoutSubstitute;
+
+  lookup canGiveSpaceWithoutSubstitute_expandBoth_canGiveSpaceWithoutSubstitute {{
+    sub @can_give_space_without_substitute @defaults_expand' @can_give_space_without_substitute by @expanded_to_both;
+  }} canGiveSpaceWithoutSubstitute_expandBoth_canGiveSpaceWithoutSubstitute;
+
+  lookup shrinkLeft_expandLeft {{
+    ignore sub @defaults_shrink @defaults_expand @defaults_shrink';
+    ignore sub @defaults_shrink @defaults_expand' @defaults_shrink;
+    ignore sub @defaults_shrink' @defaults_expand @defaults_shrink;
+    ignore sub @defaults_shrink @defaults_expand @can_give_space_without_substitute';
+    ignore sub @defaults_shrink @defaults_expand' @can_give_space_without_substitute;
+    ignore sub @defaults_shrink' @defaults_expand @can_give_space_without_substitute;
+    sub @defaults_shrink' @defaults_expand by @shrinked_to_left;
+    sub @shrinked_to_left @defaults_expand' by @expanded_to_left;
+  }} shrinkLeft_expandLeft;
+
+  lookup expandRight_shrinkRight {{
+    ignore sub @defaults_shrink @defaults_expand' @defaults_shrink;
+    ignore sub @defaults_shrink' @defaults_expand @defaults_shrink;
+    ignore sub @defaults_expand @defaults_shrink' @defaults_expand;
+    ignore sub @defaults_expand' @defaults_shrink @defaults_expand;
+    ignore sub @can_give_space_without_substitute @defaults_expand @defaults_shrink';
+    ignore sub @can_give_space_without_substitute @defaults_expand' @defaults_shrink;
+    sub @defaults_expand' @defaults_shrink by @expanded_to_right;
+    sub @expanded_to_right @defaults_shrink' by @shrinked_to_right;
+  }} expandRight_shrinkRight;
+
+  lookup canGiveSpaceWithoutSubstitute_expandLeft {{
+    ignore sub @can_give_space_without_substitute @defaults_expand' @defaults_shrink;
+    sub @can_give_space_without_substitute @defaults_expand' by @expanded_to_left;
+  }} canGiveSpaceWithoutSubstitute_expandLeft;
+
+  lookup expandRight_canGiveSpaceWithoutSubstitute {{
+    ignore sub @can_give_space_without_substitute @defaults_expand' @can_give_space_without_substitute;
+    ignore sub @defaults_shrink @defaults_expand' @can_give_space_without_substitute;
+    sub @defaults_expand' @can_give_space_without_substitute by @expanded_to_right;
+  }} expandRight_canGiveSpaceWithoutSubstitute;
 }} calt;
 """
+    from copy import deepcopy
 
     buffer = BytesIO()
     font.save(buffer, reorderTables=False)
@@ -997,6 +1051,7 @@ def build_face(
         disable_ligatures(font)
         copy_true_italic(font, style, cmap)
         copy_proto_glyphs(font, style, cmap)
+        copy_proto_lower(font, style, cmap)
         copy_flat_t(font, style, cmap)
         copy_italic_k(font, style, cmap)
         copy_hanging_m(font, style, cmap)

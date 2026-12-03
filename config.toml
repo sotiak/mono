@@ -10,7 +10,7 @@ capital_scale = 0.87  # 大文字・数字・アセンダーの高さ倍率
 latin_strength = 4  # セル縮小で細くなった欧文の縦画を戻す（フォント単位・x方向）
 
 [sotiak.japanese]
-scale = 0.90  # M PLUS 1の字面倍率
+scale = 0.96  # M PLUS 1の字面倍率
 baseline_shift = 0  # フォント単位。正の値で上へ移動
 italic_degrees = 9  # Italic・Bold Italicの日本語。0で立体
 regular_weight = 430  # M PLUS 1の可変軸。字面を大きくしたぶん少し軽くしてSotiakのRegularと太さを合わせる
