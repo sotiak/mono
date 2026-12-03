@@ -6,6 +6,7 @@ import unicodedata
 import unittest
 from pathlib import Path
 
+from fontTools.misc.roundTools import otRound
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
@@ -17,15 +18,34 @@ from sotiak.build import (
     STYLE_LABELS,
     STYLES,
     build_face,
+    height_factor,
     project_version,
     source_paths,
 )
 from sotiak.glyphs import VARIANTS
 
 CFG = tomllib.loads(CONFIG.read_text())
-JP = CFG["japanese"]
+SOTIAK = CFG["sotiak"]
+JP = SOTIAK["japanese"]
 GLYPHS = CFG["glyphs"]
+CELL = SOTIAK["cell_width"]
+LOWER = SOTIAK["lowercase_scale"]
+CAP = SOTIAK["capital_scale"]
 VERSION = project_version()
+
+
+def reshape_points(points, factor, scale_x=True):
+    """Apply the build's cell narrowing and height scaling to donor points."""
+    scale = CELL / 600
+    return [
+        (
+            otRound(CELL / 2 + scale * (x - 300)) if scale_x else x,
+            otRound(y * factor),
+        )
+        for x, y in points
+    ]
+
+
 ROWS = [
     ("const 合計 = 配列[0] + 42;", 26),
     ("if (値 != 0) { return 値; }", 27),
@@ -77,17 +97,23 @@ class FontTests(unittest.TestCase):
                 order = out.getGlyphOrder()
                 base_order = base.getGlyphOrder()
                 base_cmap = base.getBestCmap()
-                half = base["hmtx"][base_cmap[32]][0]
+                base_half = base["hmtx"][base_cmap[32]][0]
+                half = out["hmtx"][out.getBestCmap()[32]][0]
+                self.assertEqual(base_half, 600)
+                self.assertEqual(half, CELL)
                 self.assertEqual(
                     order[: len(base_order)], [sanitize_glyph_name(n) for n in base_order]
                 )
                 self.assertEqual(len(order), out["maxp"].numGlyphs)
                 self.assertEqual(set(order), set(out["hmtx"].metrics))
                 self.assertEqual(out["head"].unitsPerEm, base["head"].unitsPerEm)
-                for tag in ("GPOS", "GDEF", "prep", "cvt ", "fpgm", "gasp"):
+                for tag in ("GPOS", "GDEF"):
                     self.assertEqual(tag in out, tag in base, tag)
                     if tag in base:
                         self.assertEqual(base.reader[tag], out.reader[tag], tag)
+                # Hint tables are regenerated for the narrowed/scaled outlines.
+                for tag in ("prep", "cvt ", "fpgm", "gasp"):
+                    self.assertEqual(tag in out, tag in base, tag)
 
                 base_table = base["GSUB"].table
                 out_table = out["GSUB"].table
@@ -155,9 +181,7 @@ class FontTests(unittest.TestCase):
                 wider = {"r"}
                 serifs = {"i", "j", "dotlessi", "uni0237"}
                 hanging_m = {"M"}
-                crossbar = {"f"}
                 cursive_k = {"k"} if hybrid else set()
-                rounded_u = {"u"}
                 shoulders = {"n", "h"} if style in ("Regular", "Bold") else set()
                 affected = (
                     set(hybrid)
@@ -166,25 +190,12 @@ class FontTests(unittest.TestCase):
                     | wider
                     | serifs
                     | hanging_m
-                    | crossbar
                     | cursive_k
-                    | rounded_u
                     | shoulders
                 )
-                # a/y are direct copies in italic and can match the base once
-                # their hints are restored; the donor check covers them. f's
-                # crossbar is raised, so it is checked against i instead.
-                rebuilt = (
-                    proto
-                    | flat_t
-                    | wider
-                    | serifs
-                    | hanging_m
-                    | crossbar
-                    | cursive_k
-                    | rounded_u
-                    | shoulders
-                )
+                # a/f/y are direct copies in italic and can match the base once
+                # their hints are restored; the donor checks cover them.
+                rebuilt = proto | flat_t | wider | serifs | hanging_m | cursive_k | shoulders
                 if hybrid:
                     rebuilt.add("g")
                     with TTFont(INPUT / f"Iosevka-{style}True.ttf") as donor:
@@ -194,9 +205,12 @@ class FontTests(unittest.TestCase):
                             source = donor_cmap[ord(char)]
                             points, ends, _ = donor["glyf"][source].getCoordinates(donor["glyf"])
                             glyph = out["glyf"][target]
-                            self.assertEqual(list(glyph.coordinates), list(points), target)
+                            factor = height_factor(ord(char), LOWER, CAP)
+                            self.assertEqual(
+                                list(glyph.coordinates), reshape_points(points, factor), target
+                            )
                             self.assertEqual(glyph.endPtsOfContours, list(ends), target)
-                            self.assertEqual(out["hmtx"][target], donor["hmtx"][source])
+                            self.assertEqual(out["hmtx"][target][0], half)
                 changed = True
                 while changed:
                     changed = False
@@ -216,26 +230,41 @@ class FontTests(unittest.TestCase):
                     if any(c.glyphName in composites for c in base["glyf"][name].components)
                 }
                 self.assertTrue(decomposed)
+                name_to_cp = {}
+                for cp, name in base_cmap.items():
+                    name_to_cp.setdefault(name, cp)
+                narrow = CELL / base_half
                 for name in base_order:
                     out_name = sanitize_glyph_name(name)
-                    normalize_overlap(base["glyf"][name])
-                    normalize_overlap(out["glyf"][out_name])
+                    base_glyph = base["glyf"][name]
+                    out_glyph = out["glyf"][out_name]
+                    normalize_overlap(base_glyph)
+                    normalize_overlap(out_glyph)
+                    self.assertEqual(
+                        out["hmtx"][out_name][0],
+                        otRound(base["hmtx"][name][0] * narrow),
+                        name,
+                    )
                     if name in affected:
-                        self.assertEqual(out["hmtx"][out_name][0], half, name)
                         if name in rebuilt:
                             self.assertNotEqual(
-                                base["glyf"][name].compile(base["glyf"]),
-                                out["glyf"][out_name].compile(out["glyf"]),
+                                base_glyph.compile(base["glyf"]),
+                                out_glyph.compile(out["glyf"]),
                                 name,
                             )
-                    else:
-                        self.assertEqual(base["hmtx"][name], out["hmtx"][out_name], name)
-                        if name in decomposed:
-                            self.assertFalse(out["glyf"][out_name].isComposite(), name)
-                        else:
+                    elif name in decomposed:
+                        self.assertFalse(out_glyph.isComposite(), name)
+                    elif base_glyph.numberOfContours > 0 and out_glyph.numberOfContours > 0:
+                        cp = name_to_cp.get(name)
+                        if cp is not None:
+                            points = base_glyph.getCoordinates(base["glyf"])[0]
                             self.assertEqual(
-                                base["glyf"][name].compile(base["glyf"]),
-                                out["glyf"][out_name].compile(out["glyf"]),
+                                list(out_glyph.coordinates),
+                                reshape_points(
+                                    points,
+                                    height_factor(cp, LOWER, CAP),
+                                    scale_x=base["hmtx"][name][0] != 0,
+                                ),
                                 name,
                             )
 
@@ -262,7 +291,7 @@ class FontTests(unittest.TestCase):
                     cp
                     for cp, name in base_cmap.items()
                     if unicodedata.east_asian_width(chr(cp)) in {"W", "F"}
-                    and base["hmtx"][name][0] == half
+                    and base["hmtx"][name][0] == base_half
                 }
                 for cp, name in base_cmap.items():
                     expected = f"wide{cp:04X}" if cp in widened else sanitize_glyph_name(name)
@@ -322,9 +351,15 @@ class FontTests(unittest.TestCase):
                 }
                 # Iosevka ships i and j as composites; the build flattens both.
                 hinted.update(("i", "j"))
+                # ttfautohint does not generate programs for unreachable width
+                # variants; only require hints for glyphs that remain in cmap.
+                reachable = set(out.getBestCmap().values())
                 for name in hinted:
-                    glyph = out["glyf"][sanitize_glyph_name(name)]
-                    if glyph.numberOfContours > 0:
+                    if ".WWID" in name or ".NWID" in name:
+                        continue
+                    out_name = sanitize_glyph_name(name)
+                    glyph = out["glyf"][out_name]
+                    if out_name in reachable and glyph.numberOfContours > 0:
                         self.assertTrue(glyph.program.getBytecode(), f"{style}: {name}")
 
     def test_ots_overlap_flag(self):
@@ -353,16 +388,26 @@ class FontTests(unittest.TestCase):
                 )
         self.assertEqual(len(set(metrics.values())), 1, metrics)
 
-    def test_f_crossbar_aligns_with_i(self):
+    def test_f_keeps_lower_crossbar(self):
+        """f keeps Iosevka's crossbar below the t/i/j x-height."""
         for style in STYLES:
-            with self.subTest(style=style), TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
-                glyf = font["glyf"]
-                cmap = font.getBestCmap()
-                bars = {}
-                for char in "fi":
-                    points, _, _ = glyf[cmap[ord(char)]].getCoordinates(glyf)
-                    bars[char] = {y for _, y in points if 300 <= y <= 520}
-                self.assertEqual(bars["f"], bars["i"])
+            donor = (
+                f"Iosevka-{style}True.ttf"
+                if style in ("Italic", "BoldItalic")
+                else f"Iosevka-{style}.ttf"
+            )
+            with (
+                self.subTest(style=style),
+                TTFont(INPUT / donor) as source,
+                TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font,
+            ):
+                source_f = source["glyf"][source.getBestCmap()[ord("f")]]
+                target_f = font["glyf"][font.getBestCmap()[ord("f")]]
+                points = source_f.getCoordinates(source["glyf"])[0]
+                self.assertEqual(
+                    [tuple(point) for point in target_f.getCoordinates(font["glyf"])[0]],
+                    reshape_points(points, height_factor(ord("f"), LOWER, CAP)),
+                )
 
     def test_proto_glyphs_fit_cell(self):
         for style in STYLES:
@@ -381,7 +426,7 @@ class FontTests(unittest.TestCase):
                         (glyph.xMin + glyph.xMax) / 2, half / 2, delta=1, msg=char
                     )
                     if char in "VwWA":
-                        self.assertGreaterEqual(glyph.xMax - glyph.xMin, 500, char)
+                        self.assertGreaterEqual(glyph.xMax - glyph.xMin, half * 0.8, char)
                     if char in "vw":
                         self.assertEqual(glyph.yMax, x_height, char)
                     else:
@@ -389,13 +434,32 @@ class FontTests(unittest.TestCase):
                     self.assertEqual(glyph.yMin, 0, char)
 
     def test_italic_k_is_cursive(self):
+        factor = height_factor(ord("k"), LOWER, CAP)
         for style in ("Italic", "BoldItalic"):
             with self.subTest(style=style), TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
                 glyph = font["glyf"][font.getBestCmap()[ord("k")]]
                 points, ends, _ = glyph.getCoordinates(font["glyf"])
                 spec = VARIANTS[style]["k"]
-                self.assertEqual([list(point) for point in points], spec["points"])
+                self.assertEqual(
+                    [tuple(point) for point in points], reshape_points(spec["points"], factor)
+                )
                 self.assertEqual(list(ends), spec["ends"])
+
+    def test_u_keeps_straight_right_stem(self):
+        """u keeps Iosevka's Consolas-like foot instead of a rounded bottom."""
+        for style in STYLES:
+            with (
+                self.subTest(style=style),
+                TTFont(INPUT / f"Iosevka-{style}.ttf") as base,
+                TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as out,
+            ):
+                source = base["glyf"][base.getBestCmap()[ord("u")]]
+                target = out["glyf"][out.getBestCmap()[ord("u")]]
+                points = source.getCoordinates(base["glyf"])[0]
+                self.assertEqual(
+                    [tuple(point) for point in target.getCoordinates(out["glyf"])[0]],
+                    reshape_points(points, height_factor(ord("u"), LOWER, CAP)),
+                )
 
     def test_upright_g_is_double_storey(self):
         for style in ("Regular", "Bold"):
@@ -455,32 +519,36 @@ class FontTests(unittest.TestCase):
                             if x < source.xMin + 0.2 * (source.xMax - source.xMin)
                         ]
                         deltas = {round(moved[index][0] - points[index][0]) for index in band}
-                        self.assertEqual(len(deltas), 1)
-                        self.assertLess(deltas.pop(), 0)
+                        self.assertLessEqual(max(deltas) - min(deltas), 1)
+                        self.assertLess(max(deltas), 0)
                         self.assertLess(changed.xMin, source.xMin)
                         self.assertGreater(changed.xMax, source.xMax)
                     else:
-                        self.assertEqual(changed.xMax - changed.xMin, source.xMax - source.xMin)
+                        self.assertAlmostEqual(
+                            changed.xMax - changed.xMin, source.xMax - source.xMin, delta=1
+                        )
                         self.assertEqual(face["hmtx"][alternate][0], face["hmtx"][base][0])
+                # m grows symmetrically: left/right Texture Healing alternates
+                # are identical and share the base glyph's ink centre.
+                m_base = glyf["m"]
+                m_left = glyf["m.tlh.left"]
+                m_right = glyf["m.tlh.right"]
+                for glyph in (m_base, m_left, m_right):
+                    glyph.recalcBounds(glyf)
+                self.assertEqual(list(m_left.coordinates), list(m_right.coordinates))
+                center = (m_base.xMin + m_base.xMax) / 2
+                for alternate in (m_left, m_right):
+                    self.assertAlmostEqual((alternate.xMin + alternate.xMax) / 2, center, delta=1)
+                    self.assertLess(alternate.xMin, m_base.xMin)
+                    self.assertGreater(alternate.xMax, m_base.xMax)
                 # Diagonal-only w widens evenly from its anchoring left edge.
                 self.assertEqual(glyf["w.tlh.right"].xMin, glyf["w"].xMin)
                 self.assertGreater(glyf["w.tlh.right"].xMax, glyf["w"].xMax)
             self.assertIsNone(raster.getmask(" ").getbbox())
-            self.assertEqual(raster.getlength("　"), raster.getlength("  "))
-            original = ImageFont.truetype(
-                INPUT / f"Iosevka-{style}.ttf", 32, layout_engine=ImageFont.Layout.RAQM
-            )
-
-            def original_mask(text, original=original):
-                return bytes(original.getmask(text, features=["-calt"]))
-
+            self.assertAlmostEqual(raster.getlength("　"), raster.getlength("  "), delta=0.05)
             for line, cells in ROWS:
                 self.assertAlmostEqual(
                     raster.getlength(line), raster.getlength("0") * cells, delta=0.25
-                )
-            for line in ("Il1|O {} [] => != <=>", "123456789"):
-                self.assertEqual(
-                    bytes(raster.getmask(line, features=["-calt"])), original_mask(line)
                 )
             for sequence in ("->", "=>", "==", "!=", "::", "||", "&&", "<=>"):
                 self.assertEqual(
@@ -523,8 +591,6 @@ class FontTests(unittest.TestCase):
                     raster.getlength(text, features=["-calt"]),
                     text,
                 )
-            self.assertEqual(raster.getlength("0"), original.getlength("0"))
-            self.assertEqual(bytes(raster.getmask("0")), original_mask("0"))
             if GLYPHS.get("nerd_icons"):
                 sample = "    󰀄 日本語"
                 self.assertAlmostEqual(
@@ -548,11 +614,25 @@ class FontTests(unittest.TestCase):
         visible = not GLYPHS.get("visible_fullwidth_space", False)
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / f"{FILE_PREFIX}-Regular.ttf"
-            build_face("Regular", path, JP["scale"], JP["baseline_shift"], visible, version=VERSION)
+            build_face(
+                "Regular",
+                path,
+                cell_width=CELL,
+                lowercase_scale=LOWER,
+                capital_scale=CAP,
+                jp_scale=JP["scale"],
+                jp_shift=JP["baseline_shift"],
+                jp_regular_weight=JP["regular_weight"],
+                jp_bold_weight=JP["bold_weight"],
+                visible_space=visible,
+                version=VERSION,
+            )
             raster = ImageFont.truetype(path, 32, layout_engine=ImageFont.Layout.RAQM)
             self.assertEqual(bool(raster.getmask("　").getbbox()), visible)
             self.assertEqual(bool(raster.getmask("　", features=["ss20"]).getbbox()), not visible)
-            self.assertEqual(raster.getlength("　", features=["ss20"]), raster.getlength("  "))
+            self.assertAlmostEqual(
+                raster.getlength("　", features=["ss20"]), raster.getlength("  "), delta=0.05
+            )
 
 
 if __name__ == "__main__":

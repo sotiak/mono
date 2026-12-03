@@ -13,6 +13,13 @@ tag = "v1.051"
 sha256 = "30692df621b92df13b88f1360aed1ab6ae50de441bce751a396c6439045cd759"
 url = "https://github.com/googlefonts/morisawa-biz-ud-gothic/releases/download/{tag}/BIZUDGothic.zip"
 
+# Google Fonts is a rolling repository, so pin the commit that last changed
+# the M PLUS 1 variable font. Renovate cannot update this block automatically.
+[mplus1]
+commit = "e20f9bdde5d8538dcef0c95022d1d3d12acbc453"
+sha256 = "32dab296a06c3e87841ecd2bc9912434a964ad541e22ea19f764969dae93fced"
+url = "https://raw.githubusercontent.com/google/fonts/{commit}/ofl/mplus1/MPLUS1%5Bwght%5D.ttf"
+
 [nerd]
 tag = "v3.3.0"
 sha256 = "2078603c1e7a2fc2fa9e625ba1c30264d5d7c39907813d89beaa373f73a3a340"

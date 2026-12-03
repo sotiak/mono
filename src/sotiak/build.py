@@ -22,6 +22,8 @@ from fontTools.otlLib.builder import (
 )
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates
+from fontTools.ttLib.tables.ttProgram import Program
+from fontTools.varLib.instancer import instantiateVariableFont
 from ttfautohint import TAError
 from ttfautohint import run as run_ttfautohint
 
@@ -110,14 +112,9 @@ SERIF_LEFTS = {
 }
 # Upright j is shifted right to balance the cell; matches JetBrains Mono's right edge.
 J_SHIFT = {"Regular": 31, "Bold": 31}
-# Iosevka draws f's crossbar below the x-height shared by t and i/j: (bottom, top).
-F_BAR = {
-    "Regular": (400, 473),
-    "Bold": (379, 480),
-    "Italic": (400, 473),
-    "BoldItalic": (379, 480),
-}
-X_HEIGHT_TOP = 520
+# M PLUS 1 is the Japanese donor; BIZ UD Gothic remains as a symbol fallback.
+JAPANESE_VF = "MPLUS1-VF.ttf"
+ASCENDER_CHARS = set("bdfhkl")
 # Consolas-like lowercase shoulders: shift the arch right while the joins to
 # both stems stay fixed.
 SHOULDER_CHARS = "nh"
@@ -244,7 +241,101 @@ def project_version():
 
 
 def source_paths(style):
-    return [INPUT / f"BIZUDGothic-{BIZ_STYLES[STYLES[style]]}.ttf"]
+    """Return all Japanese donors; only their cmap coverage is needed by tests."""
+    return [
+        INPUT / JAPANESE_VF,
+        INPUT / f"BIZUDGothic-{BIZ_STYLES[STYLES[style]]}.ttf",
+    ]
+
+
+def japanese_donors(style, regular_weight, bold_weight):
+    """Return (path, variable-weight) pairs for the Japanese glyphs."""
+    weight = regular_weight if STYLES[style] == 400 else bold_weight
+    return [
+        (INPUT / JAPANESE_VF, weight),
+        (INPUT / f"BIZUDGothic-{BIZ_STYLES[STYLES[style]]}.ttf", None),
+    ]
+
+
+def empty_program():
+    program = Program()
+    program.fromBytecode(b"")
+    return program
+
+
+def narrow_cell(font, factor):
+    """Scale every existing Latin/ligature glyph and advance into the new cell."""
+    glyf = font["glyf"]
+    metrics = font["hmtx"].metrics
+    for name in font.getGlyphOrder():
+        advance = metrics[name][0]
+        if not advance:
+            continue
+        new_advance = otRound(advance * factor)
+        glyph = glyf[name]
+        if glyph.numberOfContours > 0:
+            points, _, _ = glyph.getCoordinates(glyf)
+            old_center = advance / 2
+            new_center = new_advance / 2
+            glyph.coordinates = GlyphCoordinates(
+                (otRound(new_center + factor * (x - old_center)), y) for x, y in points
+            )
+            glyph.program = empty_program()
+            glyph.recalcBounds(glyf)
+            metrics[name] = (new_advance, glyph.xMin)
+        elif glyph.numberOfContours < 0:
+            old_center = advance / 2
+            new_center = new_advance / 2
+            for component in glyph.components:
+                component.x = otRound(new_center + factor * (component.x - old_center))
+            glyph.recalcBounds(glyf)
+            metrics[name] = (new_advance, glyph.xMin)
+        else:
+            metrics[name] = (new_advance, 0)
+    font["maxp"].recalc(font)
+
+
+def height_factor(cp, lowercase_scale, capital_scale):
+    category = unicodedata.category(chr(cp))
+    if category in {"Lu", "Lt", "Nd", "Nl"}:
+        return capital_scale
+    if category == "Ll" and chr(cp) in ASCENDER_CHARS:
+        return capital_scale
+    return lowercase_scale
+
+
+def scale_latin_heights(font, lowercase_scale, capital_scale):
+    """Shorten Latin outlines; texture-healing and ligature glyphs follow their base."""
+    glyf = font["glyf"]
+    cmap = font.getBestCmap()
+    by_name = {}
+    for cp, name in cmap.items():
+        factor = height_factor(cp, lowercase_scale, capital_scale)
+        if name not in by_name or factor == capital_scale:
+            by_name[name] = factor
+
+    def factor_for(name):
+        if name in by_name:
+            return by_name[name]
+        if ".tlh." in name:
+            return by_name.get(name.split(".tlh.", 1)[0], lowercase_scale)
+        if name.endswith(".ss01"):
+            return by_name.get(name[:-5], lowercase_scale)
+        return lowercase_scale
+
+    for name in font.getGlyphOrder():
+        glyph = glyf[name]
+        factor = factor_for(name)
+        if glyph.numberOfContours > 0:
+            points, _, _ = glyph.getCoordinates(glyf)
+            glyph.coordinates = GlyphCoordinates((x, otRound(y * factor)) for x, y in points)
+            glyph.program = empty_program()
+            glyph.recalcBounds(glyf)
+        elif glyph.numberOfContours < 0:
+            for component in glyph.components:
+                component.y = otRound(component.y * factor)
+            glyph.recalcBounds(glyf)
+    font["maxp"].recalc(font)
 
 
 def copy_true_italic(font, style, cmap):
@@ -335,42 +426,6 @@ def copy_italic_k(font, style, cmap):
         raise ValueError(f"{style}: cursive k advance differs from Iosevka")
     font["glyf"][target] = glyph
     font["hmtx"][target] = (spec["advance"], spec["lsb"])
-    refresh_composites(font, {target})
-
-
-def copy_rounded_u(font, style, cmap):
-    """Use Iosevka's cv55-11 u with a rounded bottom, as in JetBrains Mono."""
-    spec = VARIANTS[style]["u"]
-    target = cmap[ord("u")]
-    glyph = make_glyph(spec["points"], spec["ends"], spec["flags"])
-    glyph.recalcBounds(font["glyf"])
-    normalize_overlap(glyph)
-    if spec["advance"] != font["hmtx"][target][0]:
-        raise ValueError(f"{style}: rounded u advance differs from Iosevka")
-    font["glyf"][target] = glyph
-    font["hmtx"][target] = (spec["advance"], spec["lsb"])
-    refresh_composites(font, {target})
-
-
-def raise_f_crossbar(font, style, cmap):
-    """Raise f's crossbar to the x-height shared by t and i/j."""
-    glyf = font["glyf"]
-    target = cmap[ord("f")]
-    points, ends, flags = glyf[target].getCoordinates(glyf)
-    bottom, top = F_BAR[style]
-    bar = {index for index, (_, y) in enumerate(points) if bottom <= y <= top}
-    if len(bar) != 8:
-        raise ValueError(f"{style}: expected 8 f crossbar points, found {len(bar)}")
-    shift = X_HEIGHT_TOP - top
-    glyph = make_glyph(
-        ((x, y + shift if index in bar else y) for index, (x, y) in enumerate(points)),
-        ends,
-        flags,
-    )
-    glyph.recalcBounds(glyf)
-    advance = font["hmtx"][target][0]
-    glyf[target] = glyph
-    font["hmtx"][target] = (advance, glyph.xMin)
     refresh_composites(font, {target})
 
 
@@ -479,7 +534,7 @@ def set_names(font, style, donor_notice, version):
     copyright_text = font["name"].getDebugName(0) + "\n" + donor_notice
     terms = "\n\n".join(
         (LICENSES / name).read_text()
-        for name in ("BIZ-OFL.txt", "Iosevka-OFL.txt", "0xProto-OFL.txt")
+        for name in ("BIZ-OFL.txt", "Iosevka-OFL.txt", "MPLUS1-OFL.txt", "0xProto-OFL.txt")
     )
     label = STYLE_LABELS[style]
     values = {
@@ -800,8 +855,16 @@ def add_texture_healing(font):
         glyph = glyf[base]
         grow = otRound((glyph.xMax - glyph.xMin) * TEXTURE_TAKE_GROW)
         scale = base in TEXTURE_SCALE_TAKE
-        alternate(base, ".tlh.left", grow_left=grow, scale=scale)
-        alternate(base, ".tlh.right", grow_right=grow, scale=scale)
+        if base == "m":
+            # Keep m symmetric: one-sided growth makes its two arches visibly
+            # unbalanced next to punctuation and other letters. Split the same
+            # total growth evenly between both sides.
+            half = grow // 2
+            alternate(base, ".tlh.left", grow_left=half, grow_right=half, scale=scale)
+            alternate(base, ".tlh.right", grow_left=half, grow_right=half, scale=scale)
+        else:
+            alternate(base, ".tlh.left", grow_left=grow, scale=scale)
+            alternate(base, ".tlh.right", grow_right=grow, scale=scale)
         alternate(base, ".tlh.both", grow_left=grow, grow_right=grow, scale=scale)
 
     order = list(font.getGlyphOrder())
@@ -883,20 +946,25 @@ feature calt {{
 def build_face(
     style,
     dest,
-    scale,
-    shift,
+    *,
+    cell_width,
+    lowercase_scale,
+    capital_scale,
+    jp_scale,
+    jp_shift,
+    jp_regular_weight,
+    jp_bold_weight,
     visible_space=False,
     nerd_icons=False,
-    jp_slant=8,
+    jp_slant=9,
     bold_strength=0,
     regular_strength=0,
     italic_strength=0,
-    *,
     version,
 ):
     with TTFont(INPUT / f"Iosevka-{style}.ttf", recalcTimestamp=False) as font:
         cmap = dict(font.getBestCmap())
-        half = font["hmtx"][cmap[32]][0]
+        base_half = font["hmtx"][cmap[32]][0]
         em = font["head"].unitsPerEm
         # Load before appending, while the original GIDs still resolve.
         glyf = font["glyf"]
@@ -906,8 +974,6 @@ def build_face(
         copy_proto_glyphs(font, style, cmap)
         copy_flat_t(font, style, cmap)
         copy_italic_k(font, style, cmap)
-        copy_rounded_u(font, style, cmap)
-        raise_f_crossbar(font, style, cmap)
         copy_hanging_m(font, style, cmap)
         widen_r(font, style, cmap)
         shift_shoulders(font, style, cmap)
@@ -918,11 +984,22 @@ def build_face(
         add_script_variants(font, style, cmap)
         add_texture_healing(font)
         for cp, name in list(cmap.items()):
-            if unicodedata.east_asian_width(chr(cp)) in {"W", "F"} and metrics[name][0] == half:
+            if (
+                unicodedata.east_asian_width(chr(cp)) in {"W", "F"}
+                and metrics[name][0] == base_half
+            ):
                 new_name = f"wide{cp:04X}"
-                glyf[new_name], bearing = centered(font, name, 1, 0, 2 * half)
-                metrics[new_name] = (2 * half, bearing)
+                glyf[new_name], bearing = centered(font, name, 1, 0, 2 * base_half)
+                metrics[new_name] = (2 * base_half, bearing)
                 cmap[cp] = new_name
+
+        # All Latin shapes are drawn on the 600-unit cell first (including
+        # ligatures and Texture Healing alternates), then narrowed as a group.
+        narrow_cell(font, cell_width / base_half)
+        half = metrics[cmap[32]][0]
+        if half != cell_width:
+            raise ValueError(f"{style}: cell width {half} != {cell_width}")
+        scale_latin_heights(font, lowercase_scale, capital_scale)
 
         shear = math.tan(math.radians(jp_slant)) if "Italic" in style else 0
         strength = {"Regular": regular_strength, "Italic": italic_strength}.get(
@@ -930,9 +1007,16 @@ def build_face(
         )
         variations = {}
         notices = {"0xProto Project Authors (https://github.com/0xType)"}
-        for path in source_paths(style):
-            with TTFont(path) as donor:
-                notices.add(donor["name"].getDebugName(0))
+        for path, weight in japanese_donors(style, jp_regular_weight, jp_bold_weight):
+            with TTFont(path, recalcTimestamp=False) as donor_source:
+                donor = (
+                    instantiateVariableFont(donor_source, {"wght": weight}, inplace=False)
+                    if weight
+                    else donor_source
+                )
+                notice = donor["name"].getDebugName(0)
+                if notice:
+                    notices.add(notice)
                 src_em = donor["head"].unitsPerEm
                 local = {}
 
@@ -940,7 +1024,7 @@ def build_face(
                     key = (name, width)
                     if key not in local:
                         new_name = f"jp{len(glyf):05d}"
-                        glyph, lsb = centered(donor, name, scale * em / src_em, shift, width)
+                        glyph, lsb = centered(donor, name, jp_scale * em / src_em, jp_shift, width)
                         if strength and glyph.numberOfContours:
                             embolden(glyph, strength)
                             glyph.recalcBounds(donor["glyf"])
@@ -966,8 +1050,9 @@ def build_face(
 
                 mapping = donor.getBestCmap()
                 for cp, name in sorted(mapping.items()):
-                    if cp not in cmap:
-                        cmap[cp] = add(name, advance(cp, donor["hmtx"][name][0], src_em, half))
+                    if cp == 0x3000 or cp in cmap:
+                        continue
+                    cmap[cp] = add(name, advance(cp, donor["hmtx"][name][0], src_em, half))
                 for table in donor["cmap"].tables:
                     if table.format == 14:
                         for selector, entries in table.uvsDict.items():
@@ -993,6 +1078,8 @@ def build_face(
         uvs = [(cp, sel, name) for (cp, sel), name in sorted(variations.items())]
         FontBuilder(font=font).setupCharacterMap(cmap, uvs=uvs, allowFallback=True)
         os2 = font["OS/2"]
+        os2.sxHeight = glyf[cmap[ord("x")]].yMax
+        os2.sCapHeight = glyf[cmap[ord("H")]].yMax
         os2.recalcUnicodeRanges(font)
         os2.recalcCodePageRanges(font)
         # Include transformed glyphs in Windows clipping metrics.
@@ -1015,12 +1102,14 @@ def build_face(
 
 
 def restore_hints(path, style):
-    """Re-hint rebuilt glyphs without replacing Iosevka's hint tables.
+    """Re-hint the rescaled Latin glyphs with ttfautohint tables for the new metrics.
 
-    The build replaces outlines for g/j/v/V/w/W/t/M/A/r/i/f/n/h and the italic a/y, which
-    drops their TrueType programs. Iosevka's fpgm/cvt/prep tables are retained,
-    so copy only the programs ttfautohint generates for those glyphs. The bundled
-    ttfautohint 1.8.4 keeps the programs compatible.
+    The build rewrites every Latin outline in the narrower cell and applies the
+    height scaling. Iosevka's cvt/fpgm/prep tables still snap to the original
+    600-unit heights, so they are replaced with the tables ttfautohint 1.8.4
+    generates for the built face. Only the glyph programs that existed in
+    Iosevka are copied, keeping Japanese and generated glyphs unhinted and the
+    file size close to the original.
     """
     with TTFont(INPUT / f"Iosevka-{style}.ttf", recalcTimestamp=False) as base:
         targets = {
@@ -1047,41 +1136,40 @@ def restore_hints(path, style):
         except subprocess.CalledProcessError as error:
             raise RuntimeError(f"ttfautohint failed for {path.name}:\n{error.stderr}") from error
 
-        merged = None
+        merged = Path(tmp) / "merged.ttf"
         with (
             TTFont(auto_path, recalcTimestamp=False) as auto,
             TTFont(path, recalcTimestamp=False) as font,
         ):
-            # A different ttfautohint version can generate programs that do not
-            # match Iosevka's retained tables.
-            if auto["glyf"]["p"].program.getBytecode() != font["glyf"]["p"].program.getBytecode():
-                raise RuntimeError(
-                    "ttfautohint output does not match Iosevka's hinting; use ttfautohint 1.8.4"
-                )
-            changed = False
+            for tag in ("cvt ", "fpgm", "prep", "gasp"):
+                if tag in auto:
+                    font[tag] = deepcopy(auto[tag])
+                elif tag in font:
+                    del font[tag]
+            font["maxp"] = deepcopy(auto["maxp"])
+            font["head"].flags |= 1 << 3
             for name in font.getGlyphOrder():
+                if name not in targets:
+                    continue
+                source = auto["glyf"][name]
                 glyph = font["glyf"][name]
-                if (
-                    name in targets
-                    and glyph.numberOfContours > 0
-                    and not glyph.program.getBytecode()
-                ):
-                    source = auto["glyf"][name]
-                    if source.numberOfContours > 0 and source.program.getBytecode():
-                        glyph.program = deepcopy(source.program)
-                        changed = True
-            if changed:
-                font["maxp"].recalc(font)
-                merged = Path(tmp) / "merged.ttf"
-                font.save(merged)
-        if merged:
-            os.replace(merged, path)
+                if glyph.numberOfContours > 0 and source.numberOfContours > 0:
+                    glyph.program = deepcopy(source.program)
+            font.save(merged)
+        os.replace(merged, path)
 
 
 def main():
     ensure_inputs()
     cfg = tomllib.loads(CONFIG.read_text())
-    japanese, glyphs = cfg["japanese"], cfg["glyphs"]
+    sotiak, glyphs = cfg["sotiak"], cfg["glyphs"]
+    japanese = sotiak["japanese"]
+    cell_width = sotiak["cell_width"]
+    if type(cell_width) is not int or not 400 <= cell_width <= 700:
+        raise ValueError("sotiak.cell_width must be an integer from 400 to 700")
+    latin_scales = sotiak["lowercase_scale"], sotiak["capital_scale"]
+    if any(type(value) not in (int, float) or not 0.5 <= value <= 1.5 for value in latin_scales):
+        raise ValueError("sotiak lowercase_scale and capital_scale must be between 0.5 and 1.5")
     scale, shift = japanese["scale"], japanese["baseline_shift"]
     if (
         not math.isfinite(scale)
@@ -1090,8 +1178,13 @@ def main():
         or abs(shift) > 2048
     ):
         raise ValueError(
-            "Expected 0 < japanese.scale <= 2 and an integer japanese.baseline_shift within ±2048"
+            "Expected 0 < sotiak.japanese.scale <= 2 and an integer baseline_shift within ±2048"
         )
+    regular_weight, bold_weight = japanese["regular_weight"], japanese["bold_weight"]
+    if any(
+        type(value) is not int or not 100 <= value <= 900 for value in (regular_weight, bold_weight)
+    ):
+        raise ValueError("sotiak.japanese weights must be integers from 100 to 900")
     visible = glyphs.get("visible_fullwidth_space", False)
     if type(visible) is not bool:
         raise ValueError("glyphs.visible_fullwidth_space must be true or false")
@@ -1100,16 +1193,16 @@ def main():
         raise ValueError("glyphs.nerd_icons must be true or false")
     angle = japanese.get("italic_degrees", 8)
     if type(angle) not in (int, float) or not 0 <= angle <= 15:
-        raise ValueError("japanese.italic_degrees must be between 0 and 15")
+        raise ValueError("sotiak.japanese.italic_degrees must be between 0 and 15")
     strength = japanese.get("bold_strength", 0)
     if type(strength) is not int or not 0 <= strength <= 48:
-        raise ValueError("japanese.bold_strength must be an integer from 0 to 48")
+        raise ValueError("sotiak.japanese.bold_strength must be an integer from 0 to 48")
     regular_strength = japanese.get("regular_strength", 0)
     if type(regular_strength) is not int or not 0 <= regular_strength <= 48:
-        raise ValueError("japanese.regular_strength must be an integer from 0 to 48")
+        raise ValueError("sotiak.japanese.regular_strength must be an integer from 0 to 48")
     italic_strength = japanese.get("italic_strength", 0)
     if type(italic_strength) is not int or not 0 <= italic_strength <= 48:
-        raise ValueError("japanese.italic_strength must be an integer from 0 to 48")
+        raise ValueError("sotiak.japanese.italic_strength must be an integer from 0 to 48")
     out = DIST
     version = project_version()
     out.mkdir(exist_ok=True)
@@ -1118,14 +1211,19 @@ def main():
             build_face(
                 style,
                 Path(tmp) / f"{FILE_PREFIX}-{style}.ttf",
-                scale,
-                shift,
-                visible,
-                nerd,
-                angle,
-                strength,
-                regular_strength,
-                italic_strength,
+                cell_width=cell_width,
+                lowercase_scale=latin_scales[0],
+                capital_scale=latin_scales[1],
+                jp_scale=scale,
+                jp_shift=shift,
+                jp_regular_weight=regular_weight,
+                jp_bold_weight=bold_weight,
+                visible_space=visible,
+                nerd_icons=nerd,
+                jp_slant=angle,
+                bold_strength=strength,
+                regular_strength=regular_strength,
+                italic_strength=italic_strength,
                 version=version,
             )
         faces = sorted(Path(tmp).glob("*.ttf"))

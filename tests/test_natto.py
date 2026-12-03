@@ -6,6 +6,7 @@ from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 from PIL import ImageFont
 
+from common.font import centered
 from common.paths import CONFIG, DIST, INPUT
 from natto.build import FAMILY, FILE_PREFIX, STYLES, version, weights
 
@@ -59,21 +60,29 @@ def test_latin_outlines_match_noto():
                 assert font["hmtx"][target] == instance["hmtx"][source], char
 
 
-def test_japanese_matches_sotiak():
+def test_japanese_matches_biz():
+    cfg = CFG["japanese"]
+    scale, shift = cfg["scale"], cfg["baseline_shift"]
     for style in STYLES:
         with (
             TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as natto,
-            TTFont(DIST / f"SotiakMono-{style}.ttf") as sotiak,
+            TTFont(INPUT / f"BIZUDGothic-{style}.ttf") as donor,
         ):
             natto_cmap = natto.getBestCmap()
-            sotiak_cmap = sotiak.getBestCmap()
+            donor_cmap = donor.getBestCmap()
+            em = natto["head"].unitsPerEm
+            src_em = donor["head"].unitsPerEm
             for char in "日あア、。「」ｶﾅＡ０":
                 target = natto_cmap[ord(char)]
-                reference = sotiak_cmap[ord(char)]
+                source = donor_cmap[ord(char)]
+                width = natto["hmtx"][target][0]
+                expected, lsb = centered(donor, source, scale * em / src_em, shift, width)
+                expected.recalcBounds(natto["glyf"])
                 assert list(natto["glyf"][target].getCoordinates(natto["glyf"])[0]) == list(
-                    sotiak["glyf"][reference].getCoordinates(sotiak["glyf"])[0]
+                    expected.coordinates
                 ), char
-                assert natto["hmtx"][target] == sotiak["hmtx"][reference], char
+                assert natto["glyf"][target].endPtsOfContours == expected.endPtsOfContours, char
+                assert natto["hmtx"][target] == (width, lsb), char
 
 
 def test_family_vertical_metrics():

@@ -28,6 +28,7 @@ BIZ_STYLES = {400: "Regular", 700: "Bold"}
 
 def _expected_files() -> set[str]:
     files = {f"Iosevka-{style}.ttf" for style in IOSEVKA_STYLES} | {
+        "MPLUS1-VF.ttf",
         "NerdSymbols.ttf",
         "NotoSansMono-VF.ttf",
     }
@@ -109,6 +110,14 @@ def _fetch_biz(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
             (staging / name).write_bytes(files.read(name))
 
 
+def _fetch_mplus(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
+    _download(
+        source["url"].format_map(source),
+        staging / "MPLUS1-VF.ttf",
+        source,
+    )
+
+
 def _fetch_nerd(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
     archive = tmp / "NerdFontsSymbolsOnly.zip"
     _download(source["url"].format_map(source), archive, source)
@@ -139,6 +148,7 @@ def fetch_inputs(force: bool = False) -> None:
         staging.mkdir()
         _fetch_iosevka(sources["iosevka"], tmp, staging)
         _fetch_biz(sources["biz"], tmp, staging)
+        _fetch_mplus(sources["mplus1"], tmp, staging)
         _fetch_nerd(sources["nerd"], tmp, staging)
         _fetch_noto(sources["noto"], tmp, staging)
         (staging / ".lock").write_text(_source_digest(sources) + "\n")

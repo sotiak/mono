@@ -1,7 +1,19 @@
 [japanese]
+# Natto（Noto Sans Mono + BIZ UDゴシック）用。Sotiakは下の[sotiak.japanese]を使う。
 scale = 1.03  # 入力と出力のUPM比で換算。1.0が原寸
-baseline_shift = 0  # Iosevkaのフォント単位。正の値で上へ移動
+baseline_shift = 0  # フォント単位。正の値で上へ移動
+
+[sotiak]
+cell_width = 550  # 半角セル幅（UPM=1000）。全角は2倍
+lowercase_scale = 0.94  # 小文字・記号の高さ倍率
+capital_scale = 0.87  # 大文字・数字・アセンダーの高さ倍率
+
+[sotiak.japanese]
+scale = 0.90  # M PLUS 1の字面倍率
+baseline_shift = 0  # フォント単位。正の値で上へ移動
 italic_degrees = 9  # Italic・Bold Italicの日本語。0で立体
+regular_weight = 430  # M PLUS 1の可変軸。字面を大きくしたぶん少し軽くしてSotiakのRegularと太さを合わせる
+bold_weight = 680  # 同Bold
 regular_strength = 0  # Regularの日本語だけに適用。0で元の太さ
 bold_strength = 0  # 日本語太字の画線に加える幅。0で元の太さ
 italic_strength = 0  # Italicの日本語だけに適用。0で従来の太さ

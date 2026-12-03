@@ -1,6 +1,6 @@
 # Sotiak Mono
 
-Sotiak Monoは、IosevkaをベースにBIZ UDゴシックを組み合わせた、Nerd Fonts対応のプログラミング用フォントです。
+Sotiak Monoは、Iosevkaの欧文にM PLUS 1の和文を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。記号の一部はBIZ UDゴシックで補完しています。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/specimen-hero-dark.png">
@@ -13,7 +13,7 @@ Sotiak Monoは、IosevkaをベースにBIZ UDゴシックを組み合わせた�
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/specimen-design-dark.png">
-  <img src=".github/images/specimen-design-light.png" alt="ftijの横棒のそろい、r・j・h/nの輪郭（細い青い線は元の字形）" width="880">
+  <img src=".github/images/specimen-design-light.png" alt="ftijの字形とx-height、r・j・h/nの輪郭（細い青い線は元の字形）" width="880">
 </picture>
 
 <picture>
@@ -53,7 +53,7 @@ fontspector --configuration natto-fontbakery.toml dist/Natto-*.ttf
 
 ### Build configuration
 
-`config.toml`でフォントビルド時のパラメータを設定できます。`[natto]`はNattoのバージョンとNoto Sans Monoのウェイトを持ちます。
+`config.toml`でフォントビルド時のパラメータを設定できます。`[sotiak]`はSotiakのセル幅と欧文の高さ倍率、`[sotiak.japanese]`はM PLUS 1の倍率とウェイトを持ちます。`[japanese]`と`[natto]`はNatto用です。
 
 ### Release publishing
 
@@ -61,4 +61,4 @@ Sotiak Monoは`pyproject.toml`の`project.version`を繰り上げて`v*`タグ�
 
 ## ライセンス
 
-SIL Open Font License 1.1。Iosevka、BIZ UDゴシック、Nerd Fonts、0xProto、JetBrains Monoの帰属表示は[assets/licenses](assets/licenses)にあります。
+SIL Open Font License 1.1。Iosevka、M PLUS 1、BIZ UDゴシック、Nerd Fonts、0xProto、JetBrains Monoの帰属表示は[assets/licenses](assets/licenses)にあります。
