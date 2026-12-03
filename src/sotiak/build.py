@@ -338,6 +338,30 @@ def scale_latin_heights(font, lowercase_scale, capital_scale):
     font["maxp"].recalc(font)
 
 
+def embolden_latin(font, strength):
+    """Thicken Latin stems horizontally; the narrower cell otherwise thins them."""
+    if not strength:
+        return
+    glyf = font["glyf"]
+    metrics = font["hmtx"].metrics
+    for name in font.getGlyphOrder():
+        glyph = glyf[name]
+        if glyph.numberOfContours <= 0:
+            continue
+        try:
+            embolden(glyph, strength, 0)
+        except ValueError:
+            continue
+        glyph.program = empty_program()
+        glyph.recalcBounds(glyf)
+        metrics[name] = (metrics[name][0], glyph.xMin)
+    for name in font.getGlyphOrder():
+        glyph = glyf[name]
+        if glyph.numberOfContours < 0:
+            glyph.recalcBounds(glyf)
+    font["maxp"].recalc(font)
+
+
 def copy_true_italic(font, style, cmap):
     """Borrow Iosevka's true-italic a/f/y/g, as JetBrains Mono does."""
     if style not in IOSEVKA_ITALIC_STYLES:
@@ -950,6 +974,7 @@ def build_face(
     cell_width,
     lowercase_scale,
     capital_scale,
+    latin_strength,
     jp_scale,
     jp_shift,
     jp_regular_weight,
@@ -1000,6 +1025,7 @@ def build_face(
         if half != cell_width:
             raise ValueError(f"{style}: cell width {half} != {cell_width}")
         scale_latin_heights(font, lowercase_scale, capital_scale)
+        embolden_latin(font, latin_strength)
 
         shear = math.tan(math.radians(jp_slant)) if "Italic" in style else 0
         strength = {"Regular": regular_strength, "Italic": italic_strength}.get(
@@ -1170,6 +1196,9 @@ def main():
     latin_scales = sotiak["lowercase_scale"], sotiak["capital_scale"]
     if any(type(value) not in (int, float) or not 0.5 <= value <= 1.5 for value in latin_scales):
         raise ValueError("sotiak lowercase_scale and capital_scale must be between 0.5 and 1.5")
+    latin_strength = sotiak["latin_strength"]
+    if type(latin_strength) is not int or not 0 <= latin_strength <= 48:
+        raise ValueError("sotiak.latin_strength must be an integer from 0 to 48")
     scale, shift = japanese["scale"], japanese["baseline_shift"]
     if (
         not math.isfinite(scale)
@@ -1214,6 +1243,7 @@ def main():
                 cell_width=cell_width,
                 lowercase_scale=latin_scales[0],
                 capital_scale=latin_scales[1],
+                latin_strength=latin_strength,
                 jp_scale=scale,
                 jp_shift=shift,
                 jp_regular_weight=regular_weight,

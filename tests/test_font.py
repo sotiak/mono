@@ -10,7 +10,7 @@ from fontTools.misc.roundTools import otRound
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
-from common.font import font_revision, normalize_overlap, sanitize_glyph_name
+from common.font import font_revision, make_glyph, normalize_overlap, sanitize_glyph_name
 from common.paths import CONFIG, DIST, INPUT
 from sotiak.build import (
     FAMILY,
@@ -22,6 +22,7 @@ from sotiak.build import (
     project_version,
     source_paths,
 )
+from sotiak.embolden import embolden
 from sotiak.glyphs import VARIANTS
 
 CFG = tomllib.loads(CONFIG.read_text())
@@ -31,19 +32,32 @@ GLYPHS = CFG["glyphs"]
 CELL = SOTIAK["cell_width"]
 LOWER = SOTIAK["lowercase_scale"]
 CAP = SOTIAK["capital_scale"]
+LATIN_STRENGTH = SOTIAK["latin_strength"]
 VERSION = project_version()
 
 
-def reshape_points(points, factor, scale_x=True):
-    """Apply the build's cell narrowing and height scaling to donor points."""
+def reshape_points(points, factor, scale_x=True, ends=None, flags=None):
+    """Apply the build's cell narrowing, height scaling and stem emboldening."""
     scale = CELL / 600
-    return [
+    moved = [
         (
             otRound(CELL / 2 + scale * (x - 300)) if scale_x else x,
             otRound(y * factor),
         )
         for x, y in points
     ]
+    if not LATIN_STRENGTH:
+        return moved
+    if ends is None:
+        ends = [len(moved) - 1]
+    if flags is None:
+        flags = [1] * len(moved)
+    glyph = make_glyph(moved, ends, flags)
+    try:
+        embolden(glyph, LATIN_STRENGTH, 0)
+    except ValueError:
+        return moved
+    return list(glyph.coordinates)
 
 
 ROWS = [
@@ -203,11 +217,15 @@ class FontTests(unittest.TestCase):
                         for char in "ay":
                             target = base_cmap[ord(char)]
                             source = donor_cmap[ord(char)]
-                            points, ends, _ = donor["glyf"][source].getCoordinates(donor["glyf"])
+                            points, ends, flags = donor["glyf"][source].getCoordinates(
+                                donor["glyf"]
+                            )
                             glyph = out["glyf"][target]
                             factor = height_factor(ord(char), LOWER, CAP)
                             self.assertEqual(
-                                list(glyph.coordinates), reshape_points(points, factor), target
+                                list(glyph.coordinates),
+                                reshape_points(points, factor, ends=ends, flags=flags),
+                                target,
                             )
                             self.assertEqual(glyph.endPtsOfContours, list(ends), target)
                             self.assertEqual(out["hmtx"][target][0], half)
@@ -257,13 +275,15 @@ class FontTests(unittest.TestCase):
                     elif base_glyph.numberOfContours > 0 and out_glyph.numberOfContours > 0:
                         cp = name_to_cp.get(name)
                         if cp is not None:
-                            points = base_glyph.getCoordinates(base["glyf"])[0]
+                            points, ends, flags = base_glyph.getCoordinates(base["glyf"])
                             self.assertEqual(
                                 list(out_glyph.coordinates),
                                 reshape_points(
                                     points,
                                     height_factor(cp, LOWER, CAP),
                                     scale_x=base["hmtx"][name][0] != 0,
+                                    ends=ends,
+                                    flags=flags,
                                 ),
                                 name,
                             )
@@ -403,10 +423,12 @@ class FontTests(unittest.TestCase):
             ):
                 source_f = source["glyf"][source.getBestCmap()[ord("f")]]
                 target_f = font["glyf"][font.getBestCmap()[ord("f")]]
-                points = source_f.getCoordinates(source["glyf"])[0]
+                points, ends, flags = source_f.getCoordinates(source["glyf"])
                 self.assertEqual(
                     [tuple(point) for point in target_f.getCoordinates(font["glyf"])[0]],
-                    reshape_points(points, height_factor(ord("f"), LOWER, CAP)),
+                    reshape_points(
+                        points, height_factor(ord("f"), LOWER, CAP), ends=ends, flags=flags
+                    ),
                 )
 
     def test_proto_glyphs_fit_cell(self):
@@ -441,7 +463,8 @@ class FontTests(unittest.TestCase):
                 points, ends, _ = glyph.getCoordinates(font["glyf"])
                 spec = VARIANTS[style]["k"]
                 self.assertEqual(
-                    [tuple(point) for point in points], reshape_points(spec["points"], factor)
+                    [tuple(point) for point in points],
+                    reshape_points(spec["points"], factor, ends=spec["ends"], flags=spec["flags"]),
                 )
                 self.assertEqual(list(ends), spec["ends"])
 
@@ -455,10 +478,12 @@ class FontTests(unittest.TestCase):
             ):
                 source = base["glyf"][base.getBestCmap()[ord("u")]]
                 target = out["glyf"][out.getBestCmap()[ord("u")]]
-                points = source.getCoordinates(base["glyf"])[0]
+                points, ends, flags = source.getCoordinates(base["glyf"])
                 self.assertEqual(
                     [tuple(point) for point in target.getCoordinates(out["glyf"])[0]],
-                    reshape_points(points, height_factor(ord("u"), LOWER, CAP)),
+                    reshape_points(
+                        points, height_factor(ord("u"), LOWER, CAP), ends=ends, flags=flags
+                    ),
                 )
 
     def test_upright_g_is_double_storey(self):
@@ -620,6 +645,7 @@ class FontTests(unittest.TestCase):
                 cell_width=CELL,
                 lowercase_scale=LOWER,
                 capital_scale=CAP,
+                latin_strength=LATIN_STRENGTH,
                 jp_scale=JP["scale"],
                 jp_shift=JP["baseline_shift"],
                 jp_regular_weight=JP["regular_weight"],

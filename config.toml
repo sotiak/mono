@@ -7,6 +7,7 @@ baseline_shift = 0  # フォント単位。正の値で上へ移動
 cell_width = 550  # 半角セル幅（UPM=1000）。全角は2倍
 lowercase_scale = 0.94  # 小文字・記号の高さ倍率
 capital_scale = 0.87  # 大文字・数字・アセンダーの高さ倍率
+latin_strength = 4  # セル縮小で細くなった欧文の縦画を戻す（フォント単位・x方向）
 
 [sotiak.japanese]
 scale = 0.90  # M PLUS 1の字面倍率

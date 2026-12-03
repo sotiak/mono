@@ -53,7 +53,7 @@ fontspector --configuration natto-fontbakery.toml dist/Natto-*.ttf
 
 ### Build configuration
 
-`config.toml`でフォントビルド時のパラメータを設定できます。`[sotiak]`はSotiakのセル幅と欧文の高さ倍率、`[sotiak.japanese]`はM PLUS 1の倍率とウェイトを持ちます。`[japanese]`と`[natto]`はNatto用です。
+`config.toml`でフォントビルド時のパラメータを設定できます。`[sotiak]`はSotiakのセル幅、欧文の高さ倍率、縦画のウェイト補正、`[sotiak.japanese]`はM PLUS 1の倍率とウェイトを持ちます。`[japanese]`と`[natto]`はNatto用です。
 
 ### Release publishing
 
