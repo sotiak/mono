@@ -1,7 +1,9 @@
 [japanese]
-# Natto（Noto Sans Mono + BIZ UDゴシック）用。Sotiakは下の[sotiak.japanese]を使う。
-scale = 1.03  # 入力と出力のUPM比で換算。1.0が原寸
+# Natto（Noto Sans Mono + M PLUS 1）用。Sotiakは下の[sotiak.japanese]を使う。
+scale = 1.05  # 入力と出力のUPM比で換算。1.0が原寸。M PLUS 1の字面をNotoの欧文に合わせる
 baseline_shift = 0  # フォント単位。正の値で上へ移動
+regular_weight = 405  # M PLUS 1の可変軸。Noto Sans Mono Regularの画線に合わせる
+bold_weight = 535  # 同Bold
 
 [sotiak]
 cell_width = 550  # 半角セル幅（UPM=1000）。全角は2倍
@@ -25,5 +27,6 @@ nerd_icons = true  # 私用領域のアイコンを半角1セルで追加
 
 [natto]
 version = "0.1.0"
+italic_degrees = 10  # Italic・Bold Italicで欧文と和文を傾ける角度。0で立体
 regular_weight = 385  # Noto Sans Monoの可変軸。BIZ UD Gothic Regularの画線に合わせる
 bold_weight = 585  # 同Bold。素の700は和文より重い

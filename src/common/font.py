@@ -2,10 +2,17 @@
 
 import re
 import unicodedata
+from copy import deepcopy
+from io import BytesIO
 
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.misc.roundTools import otRound
 from fontTools.misc.transform import Identity
-from fontTools.otlLib.builder import buildLookup, buildSingleSubstSubtable
+from fontTools.otlLib.builder import (
+    buildLigatureSubstSubtable,
+    buildLookup,
+    buildSingleSubstSubtable,
+)
 from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
@@ -235,3 +242,350 @@ def add_substitution_feature(font, tag, original, alternate):
     lookups.Lookup.append(buildLookup([buildSingleSubstSubtable({original: alternate})]))
     lookups.LookupCount = len(lookups.Lookup)
     add_feature(font, tag, [lookups.LookupCount - 1])
+
+
+# 0xProto's Texture Healing set: i/l/t shrink, m expands.
+TEXTURE_SHRINK = ("i", "l", "t")
+TEXTURE_EXPAND = ("m",)
+TEXTURE_SHRINK_AMOUNT = 0.14
+TEXTURE_EXPAND_AMOUNT = 0.12
+TEXTURE_HOLD = 0.3
+TEXTURE_EDGE = 0.6
+TEXTURE_SPACE_GIVERS = (
+    "period",
+    "comma",
+    "colon",
+    "semicolon",
+    "parenleft",
+    "parenright",
+    "braceleft",
+    "braceright",
+    "bracketleft",
+    "bracketright",
+    "quotesingle",
+    "quotedbl",
+    "grave",
+    "space",
+)
+
+
+def add_texture_healing(font):
+    """Port 0xProto's i/l/t/m Texture Healing alternates and calt rules."""
+    glyf = font["glyf"]
+    alternates = []
+
+    def alternate(base, suffix, grow_left=0, grow_right=0):
+        source = glyf[base]
+        if source.numberOfContours <= 0:
+            raise ValueError(f"texture healing: {base} is not a simple glyph")
+        points, ends, flags = source.getCoordinates(glyf)
+        if grow_left or grow_right:
+            # Move only the outer bands so stems keep their weight.
+            middle = (source.xMin + source.xMax) / 2
+            half = (source.xMax - source.xMin) / 2
+            moved = []
+            for x, y in points:
+                side = (x - middle) / half
+                grow = grow_left if side < 0 else grow_right
+                distance = abs(side)
+                if not grow or distance <= TEXTURE_HOLD:
+                    moved.append((x, y))
+                    continue
+                reach = min(1.0, (distance - TEXTURE_HOLD) / (TEXTURE_EDGE - TEXTURE_HOLD))
+                offset = otRound(grow * reach)
+                moved.append((x - offset if side < 0 else x + offset, y))
+        else:
+            moved = list(points)
+        glyph = make_glyph(moved, ends, flags)
+        glyph.recalcBounds(glyf)
+        normalize_overlap(glyph)
+        name = base + suffix
+        glyf[name] = glyph
+        font["hmtx"][name] = (font["hmtx"][base][0], glyph.xMin)
+        alternates.append(name)
+
+    for base in TEXTURE_SHRINK:
+        glyph = glyf[base]
+        glyph.recalcBounds(glyf)
+        amount = otRound((glyph.xMax - glyph.xMin) * TEXTURE_SHRINK_AMOUNT)
+        alternate(base, ".tlh.left", grow_right=-amount)
+        alternate(base, ".tlh.right", grow_left=-amount)
+        alternate(base, ".tlh.both", grow_left=-amount, grow_right=-amount)
+    for base in TEXTURE_EXPAND:
+        glyph = glyf[base]
+        glyph.recalcBounds(glyf)
+        grow = otRound((glyph.xMax - glyph.xMin) * TEXTURE_EXPAND_AMOUNT)
+        half = grow // 2
+        alternate(base, ".tlh.left", grow_left=half, grow_right=half)
+        alternate(base, ".tlh.right", grow_left=half, grow_right=half)
+        alternate(base, ".tlh.both", grow_left=grow, grow_right=grow)
+
+    order = list(font.getGlyphOrder())
+    for name in alternates:
+        if name not in order:
+            order.append(name)
+    font.setGlyphOrder(order)
+
+    def glyph_class(names):
+        return " ".join(names)
+
+    shrink_left = [f"{name}.tlh.left" for name in TEXTURE_SHRINK]
+    shrink_right = [f"{name}.tlh.right" for name in TEXTURE_SHRINK]
+    shrink_both = [f"{name}.tlh.both" for name in TEXTURE_SHRINK]
+    expand_left = [f"{name}.tlh.left" for name in TEXTURE_EXPAND]
+    expand_right = [f"{name}.tlh.right" for name in TEXTURE_EXPAND]
+    expand_both = [f"{name}.tlh.both" for name in TEXTURE_EXPAND]
+    feature = f"""
+@defaults_expand = [{glyph_class(TEXTURE_EXPAND)}];
+@defaults_shrink = [{glyph_class(TEXTURE_SHRINK)}];
+@expanded_to_both = [{glyph_class(expand_both)}];
+@expanded_to_left = [{glyph_class(expand_left)}];
+@expanded_to_right = [{glyph_class(expand_right)}];
+@shrinked_to_both = [{glyph_class(shrink_both)}];
+@shrinked_to_left = [{glyph_class(shrink_left)}];
+@shrinked_to_right = [{glyph_class(shrink_right)}];
+@can_give_space_without_substitute = [{glyph_class(TEXTURE_SPACE_GIVERS)}];
+
+feature calt {{
+  lookup expandRight_shrinkBoth_expandLeft {{
+    sub @defaults_expand' @defaults_shrink @defaults_expand by @expanded_to_right;
+    sub @expanded_to_right @defaults_shrink' @defaults_expand by @shrinked_to_both;
+    sub @expanded_to_right @shrinked_to_both @defaults_expand' by @expanded_to_left;
+  }} expandRight_shrinkBoth_expandLeft;
+
+  lookup shrinkLeft_expandBoth_shrinkRight {{
+    sub @defaults_shrink' @defaults_expand @defaults_shrink by @shrinked_to_left;
+    sub @shrinked_to_left @defaults_expand' @defaults_shrink by @expanded_to_both;
+    sub @shrinked_to_left @expanded_to_both @defaults_shrink' by @shrinked_to_right;
+  }} shrinkLeft_expandBoth_shrinkRight;
+
+  lookup canGiveSpaceWithoutSubstitute_expandBoth_shrinkRight {{
+    sub @can_give_space_without_substitute @defaults_expand' @defaults_shrink by @expanded_to_both;
+    sub @can_give_space_without_substitute @expanded_to_both @defaults_shrink' by @shrinked_to_right;
+  }} canGiveSpaceWithoutSubstitute_expandBoth_shrinkRight;
+
+  lookup shrinkLeft_expandBoth_canGiveSpaceWithoutSubstitute {{
+    sub @defaults_shrink' @defaults_expand @can_give_space_without_substitute by @shrinked_to_left;
+    sub @shrinked_to_left @defaults_expand' @can_give_space_without_substitute by @expanded_to_both;
+  }} shrinkLeft_expandBoth_canGiveSpaceWithoutSubstitute;
+
+  lookup canGiveSpaceWithoutSubstitute_expandBoth_canGiveSpaceWithoutSubstitute {{
+    sub @can_give_space_without_substitute @defaults_expand' @can_give_space_without_substitute by @expanded_to_both;
+  }} canGiveSpaceWithoutSubstitute_expandBoth_canGiveSpaceWithoutSubstitute;
+
+  lookup shrinkLeft_expandLeft {{
+    ignore sub @defaults_shrink @defaults_expand @defaults_shrink';
+    ignore sub @defaults_shrink @defaults_expand' @defaults_shrink;
+    ignore sub @defaults_shrink' @defaults_expand @defaults_shrink;
+    ignore sub @defaults_shrink @defaults_expand @can_give_space_without_substitute';
+    ignore sub @defaults_shrink @defaults_expand' @can_give_space_without_substitute;
+    ignore sub @defaults_shrink' @defaults_expand @can_give_space_without_substitute;
+    sub @defaults_shrink' @defaults_expand by @shrinked_to_left;
+    sub @shrinked_to_left @defaults_expand' by @expanded_to_left;
+  }} shrinkLeft_expandLeft;
+
+  lookup expandRight_shrinkRight {{
+    ignore sub @defaults_shrink @defaults_expand' @defaults_shrink;
+    ignore sub @defaults_shrink' @defaults_expand @defaults_shrink;
+    ignore sub @defaults_expand @defaults_shrink' @defaults_expand;
+    ignore sub @defaults_expand' @defaults_shrink @defaults_expand;
+    ignore sub @can_give_space_without_substitute @defaults_expand @defaults_shrink';
+    ignore sub @can_give_space_without_substitute @defaults_expand' @defaults_shrink;
+    sub @defaults_expand' @defaults_shrink by @expanded_to_right;
+    sub @expanded_to_right @defaults_shrink' by @shrinked_to_right;
+  }} expandRight_shrinkRight;
+
+  lookup canGiveSpaceWithoutSubstitute_expandLeft {{
+    ignore sub @can_give_space_without_substitute @defaults_expand' @defaults_shrink;
+    sub @can_give_space_without_substitute @defaults_expand' by @expanded_to_left;
+  }} canGiveSpaceWithoutSubstitute_expandLeft;
+
+  lookup expandRight_canGiveSpaceWithoutSubstitute {{
+    ignore sub @can_give_space_without_substitute @defaults_expand' @can_give_space_without_substitute;
+    ignore sub @defaults_shrink @defaults_expand' @can_give_space_without_substitute;
+    sub @defaults_expand' @can_give_space_without_substitute by @expanded_to_right;
+  }} expandRight_canGiveSpaceWithoutSubstitute;
+}} calt;
+"""
+    buffer = BytesIO()
+    font.save(buffer, reorderTables=False)
+    buffer.seek(0)
+    temp = TTFont(buffer)
+    del temp["GSUB"]
+    addOpenTypeFeaturesFromString(temp, feature)
+    temp_gsub = temp["GSUB"].table
+    temp_calt = next(
+        record for record in temp_gsub.FeatureList.FeatureRecord if record.FeatureTag == "calt"
+    )
+    main_gsub = font["GSUB"].table
+    offset = len(main_gsub.LookupList.Lookup)
+    for lookup in temp_gsub.LookupList.Lookup:
+        copied = deepcopy(lookup)
+        for subtable in copied.SubTable:
+            for record in getattr(subtable, "SubstLookupRecord", []) or []:
+                record.LookupListIndex += offset
+        main_gsub.LookupList.Lookup.append(copied)
+    main_gsub.LookupList.LookupCount = len(main_gsub.LookupList.Lookup)
+    lookup_indices = [index + offset for index in temp_calt.Feature.LookupListIndex]
+    main_calt = next(
+        (record for record in main_gsub.FeatureList.FeatureRecord if record.FeatureTag == "calt"),
+        None,
+    )
+    if main_calt is None:
+        # Noto-based faces have no calt feature yet; adding one keeps the rules live.
+        add_feature(font, "calt", lookup_indices)
+    else:
+        main_calt.Feature.LookupListIndex.extend(lookup_indices)
+        main_calt.Feature.LookupCount = len(main_calt.Feature.LookupListIndex)
+
+
+LIGATURES = (
+    "***",
+    "**",
+    "<*>",
+    "*>",
+    "<*",
+    "<|>",
+    "|||",
+    "||",
+    "|||>",
+    "||>",
+    "|>",
+    "|]",
+    "[|",
+    "<|||",
+    "<||",
+    "<|",
+    "<>",
+    "->",
+    "<-",
+    "::=",
+    "===",
+    "==",
+    "<=>",
+    "<=<",
+    ">=>",
+    "=>>",
+    "=>",
+    "=<<",
+    "<<<",
+    "<<",
+    ">>>",
+    ">>",
+    "<+>",
+    "+>",
+    "<+",
+    "!==",
+    ".=",
+    "=:=",
+    ":=",
+    ":::",
+    "::",
+    ":<:",
+    ":>:",
+    "=!=",
+    "!=",
+    "#=",
+    "%%",
+    "&&",
+    "??",
+    "<$>",
+    "<$",
+    "$>",
+    "...",
+    "..",
+    ";;",
+    "</>",
+    "/>",
+    "</",
+)
+
+
+def glyph_outline(font, name):
+    points, ends, flags = font["glyf"][name].getCoordinates(font["glyf"])
+    if not ends:
+        raise ValueError(f"ligature: {name} has no contours")
+    return list(points), list(ends), bytearray(flags)
+
+
+def join_arrow(placed, sequence):
+    """Stretch the hyphen into the chevron's notch so -> and <- read as arrows."""
+    hyphen = 0 if sequence == "->" else 1
+    chevron = 1 - hyphen
+    points = placed[hyphen][0]
+    center = (min(y for _, y in points) + max(y for _, y in points)) / 2
+    facing_right = sequence == "->"
+    candidates = [x for x, y in placed[chevron][0] if abs(y - center) <= 70]
+    if not candidates:
+        return
+    notch = min(candidates) if facing_right else max(candidates)
+    target = notch + 4 if facing_right else notch - 4
+    edge = sorted(range(len(points)), key=lambda i: points[i][0], reverse=facing_right)[:2]
+    for index in edge:
+        points[index] = (target, points[index][1])
+
+
+def add_spacing_ligatures(font, cmap):
+    """Add 0xProto-style ligatures that tighten spacing without redrawing symbols."""
+    if "GSUB" not in font:
+        return
+    glyf = font["glyf"]
+    metrics = font["hmtx"].metrics
+    half = metrics[cmap[32]][0]
+    margin = otRound(half * 0.04)
+    mapping = {}
+    added = []
+    for sequence in LIGATURES:
+        names = [cmap[ord(char)] for char in sequence]
+        parts = []
+        for name in names:
+            points, ends, flags = glyph_outline(font, name)
+            parts.append(
+                (
+                    points,
+                    ends,
+                    flags,
+                    min(x for x, _ in points),
+                    max(x for x, _ in points),
+                )
+            )
+        widths = [xmax - xmin for _, _, _, xmin, xmax in parts]
+        gaps = [parts[index + 1][3] - parts[index][4] + half for index in range(len(parts) - 1)]
+        gap = max(0.12 * half, 0.5 * min(gaps))
+        room = len(parts) * half - 2 * margin - sum(widths)
+        gap = max(0, min(gap, room / (len(parts) - 1)))
+        left = (len(parts) * half - (sum(widths) + gap * (len(parts) - 1))) / 2
+        placed = []
+        x = left
+        for (points, ends, flags, xmin, _), width in zip(parts, widths, strict=True):
+            shift = x - xmin
+            placed.append(([(px + shift, py) for px, py in points], ends, flags))
+            x += width + gap
+        if sequence in ("->", "<-"):
+            join_arrow(placed, sequence)
+        points = []
+        ends = []
+        flags = []
+        count = 0
+        for part_points, part_ends, part_flags in placed:
+            points.extend((otRound(x), otRound(y)) for x, y in part_points)
+            ends.extend(count + end for end in part_ends)
+            flags.extend(part_flags)
+            count += len(part_points)
+        glyph = make_glyph(points, ends, flags)
+        glyph.recalcBounds(glyf)
+        normalize_overlap(glyph)
+        name = "lig." + "_".join(names)
+        glyf[name] = glyph
+        metrics[name] = (len(names) * half, glyph.xMin)
+        mapping[tuple(names)] = name
+        added.append(name)
+    if not mapping:
+        return
+    order = list(font.getGlyphOrder())
+    order.extend(name for name in added if name not in order)
+    font.setGlyphOrder(order)
+    lookups = font["GSUB"].table.LookupList
+    lookups.Lookup.append(buildLookup([buildLigatureSubstSubtable(mapping)]))
+    lookups.LookupCount = len(lookups.Lookup)
+    add_feature(font, "ss19", [lookups.LookupCount - 1])

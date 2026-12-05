@@ -383,6 +383,19 @@ class FontTests(unittest.TestCase):
                     if out_name in reachable and glyph.numberOfContours > 0:
                         self.assertTrue(glyph.program.getBytecode(), f"{style}: {name}")
 
+    def test_generated_glyphs_keep_hinting(self):
+        for style in STYLES:
+            with self.subTest(style=style), TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+                glyf = font["glyf"]
+                generated = [
+                    name
+                    for name in font.getGlyphOrder()
+                    if name.startswith("lig.") or ".tlh." in name or name.endswith(".ss01")
+                ]
+                self.assertGreater(len(generated), 0)
+                for name in generated:
+                    self.assertTrue(glyf[name].program.getBytecode(), f"{style}: {name}")
+
     def test_ots_overlap_flag(self):
         for style in STYLES:
             with self.subTest(style=style), TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:

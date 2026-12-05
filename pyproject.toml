@@ -1,7 +1,7 @@
 [project]
 name = "mono"
 version = "0.2.1"
-description = "Build the Sotiak Mono and Natto programming fonts from Iosevka, Noto Sans Mono, and BIZ UD Gothic."
+description = "Build the Sotiak Mono and Natto programming fonts from Iosevka, M PLUS 1, Noto Sans Mono, and BIZ UD Gothic."
 readme = "README.md"
 license = "OFL-1.1"
 license-files = ["LICENSE"]
