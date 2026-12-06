@@ -1,6 +1,6 @@
 # Sotiak Mono
 
-Sotiak Monoは、Iosevkaの欧文にDejaVu Sans Monoのe/c/sを取り入れ、欧文以外をNoto Sans JPで補った、Nerd Fonts対応のプログラミング用フォントです。イタリックには0xProto由来のスクリプト体（ss01）を備えています。
+Sotiak Monoは、Iosevkaの欧文とNoto Sans JPの和文を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。イタリックには0xProto由来のスクリプト体（ss01）を備えています。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/specimen-hero-dark.png">
@@ -61,4 +61,4 @@ Sotiak Monoは`pyproject.toml`の`project.version`を繰り上げて`v*`タグ�
 
 ## ライセンス
 
-SIL Open Font License 1.1。Iosevka、Noto Sans JP、Noto Sans Mono、Nerd Fonts、0xProto、DejaVu、JetBrains Monoの帰属表示は[assets/licenses](assets/licenses)にあります。
+SIL Open Font License 1.1。Iosevka、Noto Sans JP、Noto Sans Mono、Nerd Fonts、0xProto、JetBrains Monoの帰属表示は[assets/licenses](assets/licenses)にあります。

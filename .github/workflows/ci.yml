@@ -125,7 +125,7 @@ jobs:
           sha256sum SotiakMono-*.ttf > SHA256SUMS
           zip -r "../SotiakMono-${GITHUB_REF_NAME}.zip" \
             SotiakMono-*.ttf SHA256SUMS LICENSE Iosevka-OFL.txt \
-            NotoSansJP-OFL.txt 0xProto-OFL.txt DejaVu-LICENSE.txt JetBrainsMono-OFL.txt nerd
+            NotoSansJP-OFL.txt 0xProto-OFL.txt JetBrainsMono-OFL.txt nerd
 
       - name: Publish release
         env:

@@ -43,7 +43,6 @@ from common.font import (
 )
 from common.paths import CONFIG, DIST, INPUT, LICENSE, LICENSES, PYPROJECT
 
-from .dejavu_variants import DEJAVU_GLYPHS, DEJAVU_VARIANTS
 from .embolden import embolden
 from .glyphs import VARIANTS
 from .script_variants import SCRIPT_VARIANTS
@@ -127,12 +126,6 @@ SHOULDER_FACTORS = {
         25: 0.65,
         26: 0.3,
     },
-}
-DEJAVU_THIN = {
-    "Regular": {},
-    "Bold": {"e": 4, "c": 10, "s": 4},
-    "Italic": {},
-    "BoldItalic": {"e": 12, "c": 34, "s": 4},
 }
 
 
@@ -280,40 +273,6 @@ def copy_true_italic(font, style, cmap):
         refresh_composites(font, {cmap[ord(char)] for char in "afyg"})
 
 
-def copy_dejavu_lower(font, style, cmap):
-    """Use DejaVu Sans Mono's e/c/s, fitted to the cell and weight."""
-    glyf = font["glyf"]
-    metrics = font["hmtx"].metrics
-    half = metrics[cmap[32]][0]
-    specs = DEJAVU_VARIANTS[style]
-    roots = set()
-    for char in DEJAVU_GLYPHS:
-        spec = specs[char]
-        thin = DEJAVU_THIN[style].get(char, 0)
-        target = glyf[cmap[ord(char)]].yMax
-        source_top = max(y for _, y in spec["points"])
-        scale = target / source_top
-        glyph = make_glyph(
-            ((otRound(x * scale), otRound(y * scale)) for x, y in spec["points"]),
-            spec["ends"],
-            spec["flags"],
-        )
-        glyph.recalcBounds(glyf)
-        if thin:
-            embolden(glyph, -thin, 0)
-            glyph.recalcBounds(glyf)
-        dx = otRound((half - glyph.xMin - glyph.xMax) / 2)
-        if dx:
-            glyph.coordinates.translate((dx, 0))
-        glyph.recalcBounds(glyf)
-        normalize_overlap(glyph)
-        target_name = cmap[ord(char)]
-        glyf[target_name] = glyph
-        metrics[target_name] = (half, glyph.xMin)
-        roots.add(target_name)
-    refresh_composites(font, roots)
-
-
 def copy_flat_t(font, style, cmap):
     """Use Iosevka's cv54-8 t with a flat hook and short neck."""
     spec = VARIANTS[style]["t"]
@@ -358,16 +317,17 @@ def copy_hanging_m(font, style, cmap):
     refresh_composites(font, {target})
 
 
-def widen_r(font, style, cmap):
-    """Widen the lowercase r by 13% around the cell center."""
+def copy_r(font, style, cmap):
+    """Use Iosevka's cv52-24 r with a narrow hook and serif."""
+    spec = VARIANTS[style]["r"]
     target = cmap[ord("r")]
-    points, ends, flags = font["glyf"][target].getCoordinates(font["glyf"])
-    glyph = make_glyph(((otRound(300 + (x - 300) * 1.13), y) for x, y in points), ends, flags)
+    glyph = make_glyph(spec["points"], spec["ends"], spec["flags"])
     glyph.recalcBounds(font["glyf"])
     normalize_overlap(glyph)
-    advance = font["hmtx"][target][0]
+    if spec["advance"] != font["hmtx"][target][0]:
+        raise ValueError(f"{style}: narrow-hook r advance differs from Iosevka")
     font["glyf"][target] = glyph
-    font["hmtx"][target] = (advance, glyph.xMin)
+    font["hmtx"][target] = (spec["advance"], spec["lsb"])
     refresh_composites(font, {target})
 
 
@@ -450,7 +410,6 @@ def set_names(font, style, donor_notice, version):
     terms = "\n\n".join(
         (LICENSES / name).read_text()
         for name in (
-            "DejaVu-LICENSE.txt",
             "Iosevka-OFL.txt",
             "NotoSansJP-OFL.txt",
             "0xProto-OFL.txt",
@@ -658,11 +617,10 @@ def build_face(
         metrics = font["hmtx"].metrics
         disable_ligatures(font)
         copy_true_italic(font, style, cmap)
-        copy_dejavu_lower(font, style, cmap)
         copy_flat_t(font, style, cmap)
         copy_italic_k(font, style, cmap)
         copy_hanging_m(font, style, cmap)
-        widen_r(font, style, cmap)
+        copy_r(font, style, cmap)
         shift_shoulders(font, style, cmap)
         lengthen_ij_serifs(font, style, cmap)
         shift_j(font, style, cmap)

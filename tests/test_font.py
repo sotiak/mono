@@ -13,7 +13,6 @@ from PIL import Image, ImageDraw, ImageFont
 from common.font import font_revision, make_glyph, normalize_overlap, sanitize_glyph_name
 from common.paths import CONFIG, DIST, INPUT
 from sotiak.build import (
-    DEJAVU_GLYPHS,
     FAMILY,
     FILE_PREFIX,
     STYLE_LABELS,
@@ -191,26 +190,18 @@ class FontTests(unittest.TestCase):
                     len(out_table.LookupList.Lookup), len(base_table.LookupList.Lookup)
                 )
                 hybrid = {"a", "f", "y", "g"} if style in ("Italic", "BoldItalic") else set()
-                dejavu = {"e", "c", "s"}
                 flat_t = {"t"}
-                wider = {"r"}
+                r_variant = {"r"}
                 serifs = {"i", "j", "dotlessi", "uni0237"}
                 hanging_m = {"M"}
                 cursive_k = {"k"} if hybrid else set()
                 shoulders = {"n", "h"} if style in ("Regular", "Bold") else set()
                 affected = (
-                    set(hybrid)
-                    | dejavu
-                    | flat_t
-                    | wider
-                    | serifs
-                    | hanging_m
-                    | cursive_k
-                    | shoulders
+                    set(hybrid) | flat_t | r_variant | serifs | hanging_m | cursive_k | shoulders
                 )
                 # a/f/y are direct copies in italic and can match the base once
                 # their hints are restored; the donor checks cover them.
-                rebuilt = dejavu | flat_t | wider | serifs | hanging_m | cursive_k | shoulders
+                rebuilt = flat_t | r_variant | serifs | hanging_m | cursive_k | shoulders
                 if hybrid:
                     rebuilt.add("g")
                     with TTFont(INPUT / f"Iosevka-{style}True.ttf") as donor:
@@ -445,24 +436,6 @@ class FontTests(unittest.TestCase):
                     ),
                 )
 
-    def test_dejavu_lower_fit_cell(self):
-        for style in STYLES:
-            with self.subTest(style=style), TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
-                glyf = font["glyf"]
-                cmap = font.getBestCmap()
-                half = font["hmtx"][cmap[32]][0]
-                x_height = glyf[cmap[ord("x")]].yMax
-                for char in DEJAVU_GLYPHS:
-                    glyph = glyf[cmap[ord(char)]]
-                    glyph.recalcBounds(glyf)
-                    self.assertEqual(font["hmtx"][cmap[ord(char)]][0], half, char)
-                    self.assertAlmostEqual(
-                        (glyph.xMin + glyph.xMax) / 2, half / 2, delta=1, msg=char
-                    )
-                    self.assertGreater(glyph.yMax, x_height, char)
-                    self.assertLessEqual(glyph.yMax, x_height + 10, char)
-                    self.assertLess(glyph.yMin, 0, char)
-
     def test_italic_k_is_cursive(self):
         factor = height_factor(ord("k"), LOWER, CAP)
         for style in ("Italic", "BoldItalic"):
@@ -470,6 +443,19 @@ class FontTests(unittest.TestCase):
                 glyph = font["glyf"][font.getBestCmap()[ord("k")]]
                 points, ends, _ = glyph.getCoordinates(font["glyf"])
                 spec = VARIANTS[style]["k"]
+                self.assertEqual(
+                    [tuple(point) for point in points],
+                    reshape_points(spec["points"], factor, ends=spec["ends"], flags=spec["flags"]),
+                )
+                self.assertEqual(list(ends), spec["ends"])
+
+    def test_r_uses_narrow_hook_variant(self):
+        factor = height_factor(ord("r"), LOWER, CAP)
+        for style in STYLES:
+            with self.subTest(style=style), TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+                glyph = font["glyf"][font.getBestCmap()[ord("r")]]
+                points, ends, _ = glyph.getCoordinates(font["glyf"])
+                spec = VARIANTS[style]["r"]
                 self.assertEqual(
                     [tuple(point) for point in points],
                     reshape_points(spec["points"], factor, ends=spec["ends"], flags=spec["flags"]),
