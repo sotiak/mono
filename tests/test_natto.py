@@ -4,6 +4,7 @@ import math
 import tomllib
 
 import pytest
+from fontTools.misc.roundTools import otRound
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 from PIL import Image, ImageDraw, ImageFont
@@ -21,6 +22,7 @@ from natto.build import (
     italic_degrees,
     japanese_config,
     japanese_donors,
+    lower_f_crossbar,
     shear_latin,
     version,
     weights,
@@ -43,7 +45,6 @@ def test_family_and_cell():
             assert half == 600
             assert font["head"].unitsPerEm == 1000
             assert font["hmtx"][cmap[ord("日")]][0] == 2 * half
-            assert font["hmtx"][cmap[ord("ｶ")]][0] == half
             assert font["name"].getDebugName(1) == FAMILY
             assert font["name"].getDebugName(2) == STYLE_LABELS[style]
             assert font["name"].getDebugName(3) == f"{version()};{FILE_PREFIX}-{style}"
@@ -146,6 +147,30 @@ def test_italic_outlines_are_sheared():
             assert all(font["glyf"][name].numberOfContours >= 0 for name in cmap.values())
 
 
+def test_f_crossbar_is_lowered():
+    for style in STYLES:
+        weight = WEIGHTS[style]
+        with (
+            TTFont(INPUT / "NotoSansMono-VF.ttf") as base_vf,
+            TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font,
+        ):
+            base = instantiateVariableFont(base_vf, {"wght": weight, "wdth": 100}, inplace=False)
+            lower_f_crossbar(base, base.getBestCmap())
+            if style in ITALIC_STYLES:
+                shear_latin(base, 600, math.tan(math.radians(italic_degrees(CFG))))
+            cmap = font.getBestCmap()
+            base_cmap = base.getBestCmap()
+            actual = font["glyf"][cmap[ord("f")]]
+            expected = base["glyf"][base_cmap[ord("f")]]
+            actual_points = actual.getCoordinates(font["glyf"])[0]
+            expected_points = expected.getCoordinates(base["glyf"])[0]
+            assert actual.numberOfContours == expected.numberOfContours
+            assert [tuple(point) for point in actual_points] == [
+                (otRound(x), otRound(y)) for x, y in expected_points
+            ]
+            assert font["hmtx"][cmap[ord("f")]] == base["hmtx"][base_cmap[ord("f")]]
+
+
 def test_japanese_matches_mplus1():
     scale, shift, regular_weight, bold_weight = japanese_config(CFG)
     slant = math.tan(math.radians(italic_degrees(CFG)))
@@ -162,36 +187,6 @@ def test_japanese_matches_mplus1():
             em = natto["head"].unitsPerEm
             src_em = donor["head"].unitsPerEm
             for char in "日あア、。「」Ａ０":
-                target = natto_cmap[ord(char)]
-                source = donor_cmap[ord(char)]
-                width = natto["hmtx"][target][0]
-                expected, lsb = fit_japanese(
-                    donor, source, scale * em / src_em, shift, width, shear
-                )
-                expected.recalcBounds(natto["glyf"])
-                assert list(natto["glyf"][target].getCoordinates(natto["glyf"])[0]) == list(
-                    expected.coordinates
-                ), char
-                assert natto["glyf"][target].endPtsOfContours == expected.endPtsOfContours, char
-                assert natto["hmtx"][target] == (width, lsb), char
-
-
-def test_japanese_falls_back_to_biz():
-    scale, shift, regular_weight, bold_weight = japanese_config(CFG)
-    slant = math.tan(math.radians(italic_degrees(CFG)))
-    for style in STYLES:
-        shear = slant if style in ITALIC_STYLES else 0
-        path = japanese_donors(style, regular_weight, bold_weight)[1][0]
-        with (
-            TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as natto,
-            TTFont(path) as donor,
-        ):
-            natto_cmap = natto.getBestCmap()
-            donor_cmap = donor.getBestCmap()
-            em = natto["head"].unitsPerEm
-            src_em = donor["head"].unitsPerEm
-            # Halfwidth katakana and supplementary kanji are BIZ-only.
-            for char in "ｶﾅ㐂":
                 target = natto_cmap[ord(char)]
                 source = donor_cmap[ord(char)]
                 width = natto["hmtx"][target][0]

@@ -6,18 +6,6 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "BIZ UD Gothic release zip",
-      "managerFilePatterns": ["/^assets\\/sources\\.toml$/"],
-      "matchStrings": [
-        "\\[biz\\]\\ntag = \"(?<currentValue>[^\"]+)\"\\nsha256 = \"(?<currentDigest>[a-f0-9]{64})\""
-      ],
-      "autoReplaceStringTemplate": "[biz]\ntag = \"{{{newValue}}}\"\nsha256 = \"{{{newDigest}}}\"",
-      "datasourceTemplate": "github-release-attachments",
-      "depNameTemplate": "googlefonts/morisawa-biz-ud-gothic",
-      "versioningTemplate": "loose"
-    },
-    {
-      "customType": "regex",
       "description": "Nerd Fonts symbols-only release",
       "managerFilePatterns": ["/^assets\\/sources\\.toml$/"],
       "matchStrings": [

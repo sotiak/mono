@@ -23,7 +23,6 @@ IOSEVKA_ITALIC_STYLES = {
     "Italic": "ExtendedItalic",
     "BoldItalic": "ExtendedBoldItalic",
 }
-BIZ_STYLES = {400: "Regular", 700: "Bold"}
 
 
 def _expected_files() -> set[str]:
@@ -33,7 +32,6 @@ def _expected_files() -> set[str]:
         "NotoSansMono-VF.ttf",
     }
     files.update(f"Iosevka-{style}True.ttf" for style in IOSEVKA_ITALIC_STYLES)
-    files.update(f"BIZUDGothic-{style}.ttf" for style in BIZ_STYLES.values())
     return files
 
 
@@ -101,15 +99,6 @@ def _fetch_iosevka(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
             )
 
 
-def _fetch_biz(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
-    archive = tmp / "BIZUDGothic.zip"
-    _download(source["url"].format_map(source), archive, source)
-    with zipfile.ZipFile(archive) as files:
-        for style in BIZ_STYLES.values():
-            name = f"BIZUDGothic-{style}.ttf"
-            (staging / name).write_bytes(files.read(name))
-
-
 def _fetch_mplus(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
     _download(
         source["url"].format_map(source),
@@ -147,7 +136,6 @@ def fetch_inputs(force: bool = False) -> None:
         staging = tmp / "inputs"
         staging.mkdir()
         _fetch_iosevka(sources["iosevka"], tmp, staging)
-        _fetch_biz(sources["biz"], tmp, staging)
         _fetch_mplus(sources["mplus1"], tmp, staging)
         _fetch_nerd(sources["nerd"], tmp, staging)
         _fetch_noto(sources["noto"], tmp, staging)

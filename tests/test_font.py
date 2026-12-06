@@ -13,9 +13,9 @@ from PIL import Image, ImageDraw, ImageFont
 from common.font import font_revision, make_glyph, normalize_overlap, sanitize_glyph_name
 from common.paths import CONFIG, DIST, INPUT
 from sotiak.build import (
+    DEJAVU_GLYPHS,
     FAMILY,
     FILE_PREFIX,
-    PROTO_LOWER,
     STYLE_LABELS,
     STYLES,
     build_face,
@@ -66,7 +66,7 @@ ROWS = [
     ("if (値 != 0) { return 値; }", 27),
     ("|AB|CD|EF|GH|", 13),
     ("|日　本|日  本|", 15),
-    ("|Ａ|ｶﾅ|09|。|", 13),
+    ("|Ａ|あ|09|。|", 13),
 ]
 
 
@@ -191,7 +191,7 @@ class FontTests(unittest.TestCase):
                     len(out_table.LookupList.Lookup), len(base_table.LookupList.Lookup)
                 )
                 hybrid = {"a", "f", "y", "g"} if style in ("Italic", "BoldItalic") else set()
-                proto = {"v", "V", "w", "W", "A", "e", "c", "s"}
+                dejavu = {"e", "c", "s"}
                 flat_t = {"t"}
                 wider = {"r"}
                 serifs = {"i", "j", "dotlessi", "uni0237"}
@@ -200,7 +200,7 @@ class FontTests(unittest.TestCase):
                 shoulders = {"n", "h"} if style in ("Regular", "Bold") else set()
                 affected = (
                     set(hybrid)
-                    | proto
+                    | dejavu
                     | flat_t
                     | wider
                     | serifs
@@ -210,7 +210,7 @@ class FontTests(unittest.TestCase):
                 )
                 # a/f/y are direct copies in italic and can match the base once
                 # their hints are restored; the donor checks cover them.
-                rebuilt = proto | flat_t | wider | serifs | hanging_m | cursive_k | shoulders
+                rebuilt = dejavu | flat_t | wider | serifs | hanging_m | cursive_k | shoulders
                 if hybrid:
                     rebuilt.add("g")
                     with TTFont(INPUT / f"Iosevka-{style}True.ttf") as donor:
@@ -352,7 +352,7 @@ class FontTests(unittest.TestCase):
                     self.assertIn(width, (0, half, half * 2), hex(cp))
                     if width and unicodedata.east_asian_width(chr(cp)) in {"W", "F"}:
                         self.assertEqual(width, 2 * half, hex(cp))
-                for ch in "ｱｶﾅ ABC09!=":
+                for ch in "ABC09!=":
                     self.assertEqual(out["hmtx"][cmap[ord(ch)]][0], half)
                 for ch in "漢字あア、。「」Ａ０　":
                     self.assertEqual(out["hmtx"][cmap[ord(ch)]][0], 2 * half)
@@ -445,38 +445,14 @@ class FontTests(unittest.TestCase):
                     ),
                 )
 
-    def test_proto_glyphs_fit_cell(self):
+    def test_dejavu_lower_fit_cell(self):
         for style in STYLES:
             with self.subTest(style=style), TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
                 glyf = font["glyf"]
                 cmap = font.getBestCmap()
                 half = font["hmtx"][cmap[32]][0]
                 x_height = glyf[cmap[ord("x")]].yMax
-                cap_height = glyf[cmap[ord("H")]].yMax
-                for char in "vVwWA":
-                    name = cmap[ord(char)]
-                    glyph = glyf[name]
-                    glyph.recalcBounds(glyf)
-                    self.assertEqual(font["hmtx"][name][0], half, char)
-                    self.assertAlmostEqual(
-                        (glyph.xMin + glyph.xMax) / 2, half / 2, delta=1, msg=char
-                    )
-                    if char in "VwWA":
-                        self.assertGreaterEqual(glyph.xMax - glyph.xMin, half * 0.8, char)
-                    if char in "vw":
-                        self.assertEqual(glyph.yMax, x_height, char)
-                    else:
-                        self.assertEqual(glyph.yMax, cap_height, char)
-                    self.assertEqual(glyph.yMin, 0, char)
-
-    def test_proto_lower_fit_cell(self):
-        for style in STYLES:
-            with self.subTest(style=style), TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
-                glyf = font["glyf"]
-                cmap = font.getBestCmap()
-                half = font["hmtx"][cmap[32]][0]
-                x_height = glyf[cmap[ord("x")]].yMax
-                for char in PROTO_LOWER:
+                for char in DEJAVU_GLYPHS:
                     glyph = glyf[cmap[ord(char)]]
                     glyph.recalcBounds(glyf)
                     self.assertEqual(font["hmtx"][cmap[ord(char)]][0], half, char)
@@ -532,7 +508,7 @@ class FontTests(unittest.TestCase):
                 TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as italic,
                 TTFont(DIST / f"{FILE_PREFIX}-{roman}.ttf") as upright,
             ):
-                for ch in "日あカ。、ｱ":
+                for ch in "日あカ。、":
                     a = italic["glyf"][italic.getBestCmap()[ord(ch)]]
                     b = upright["glyf"][upright.getBestCmap()[ord(ch)]]
                     if JP.get("italic_degrees", 8) >= 1:
@@ -660,7 +636,7 @@ class FontTests(unittest.TestCase):
                 )
                 self.assertTrue(all(raster.getmask(ch).getbbox() for ch in sample if ch != " "))
                 ImageDraw.Draw(sheet).text((200, 12 + i * 311), sample, font=raster, fill="#15232b")
-            for line in ("日本語", "ｶﾅ", "Ａ０"):
+            for line in ("日本語", "あア", "Ａ０"):
                 self.assertTrue(raster.getmask(line).getbbox())
 
     def test_opentype_specimen_features(self):

@@ -124,8 +124,8 @@ jobs:
           cd dist
           sha256sum SotiakMono-*.ttf > SHA256SUMS
           zip -r "../SotiakMono-${GITHUB_REF_NAME}.zip" \
-            SotiakMono-*.ttf SHA256SUMS LICENSE BIZ-OFL.txt Iosevka-OFL.txt \
-            MPLUS1-OFL.txt 0xProto-OFL.txt JetBrainsMono-OFL.txt nerd
+            SotiakMono-*.ttf SHA256SUMS LICENSE Iosevka-OFL.txt \
+            MPLUS1-OFL.txt 0xProto-OFL.txt DejaVu-LICENSE.txt JetBrainsMono-OFL.txt nerd
 
       - name: Publish release
         env:
@@ -153,7 +153,7 @@ jobs:
           version="${GITHUB_REF_NAME#natto-v}"
           sha256sum Natto-*.ttf > SHA256SUMS
           zip -r "../Natto-v${version}.zip" \
-            Natto-*.ttf SHA256SUMS LICENSE BIZ-OFL.txt MPLUS1-OFL.txt NotoSansMono-OFL.txt nerd
+            Natto-*.ttf SHA256SUMS LICENSE MPLUS1-OFL.txt NotoSansMono-OFL.txt nerd
 
       - name: Publish release
         env:
@@ -163,5 +163,5 @@ jobs:
           version="${GITHUB_REF_NAME#natto-v}"
           gh release create "$GITHUB_REF_NAME" "Natto-v${version}.zip" \
             --title "Natto v${version}" \
-            --notes "Noto Sans Monoの欧文とM PLUS 1の和文を組み合わせ、イタリックは同じ角度で傾けた合成イタリックのNatto（M PLUS 1にない文字はBIZ UDゴシックで補完）。4スタイル、Nerd Fonts対応。" \
+            --notes "Noto Sans Monoの欧文とM PLUS 1の和文を組み合わせ、イタリックは同じ角度で傾けた合成イタリックのNatto。4スタイル、Nerd Fonts対応。" \
             --generate-notes --latest=false --verify-tag

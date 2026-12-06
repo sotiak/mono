@@ -8,11 +8,6 @@ version = "34.9.1"
 sha256 = "cbc7e758dc5ae49d88b77aad4997e226c8462c700c1bf86832fa7ac33b4c5077"
 url = "https://github.com/be5invis/Iosevka/releases/download/v{version}/PkgTTF-IosevkaSS03-{version}.zip"
 
-[biz]
-tag = "v1.051"
-sha256 = "30692df621b92df13b88f1360aed1ab6ae50de441bce751a396c6439045cd759"
-url = "https://github.com/googlefonts/morisawa-biz-ud-gothic/releases/download/{tag}/BIZUDGothic.zip"
-
 # Google Fonts is a rolling repository, so pin the commit that last changed
 # the M PLUS 1 variable font. Renovate cannot update this block automatically.
 [mplus1]

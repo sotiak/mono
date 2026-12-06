@@ -24,7 +24,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from ttfautohint import TAError
 from ttfautohint import run as run_ttfautohint
 
-from common.fetch import BIZ_STYLES, IOSEVKA_ITALIC_STYLES, ensure_inputs
+from common.fetch import IOSEVKA_ITALIC_STYLES, ensure_inputs
 from common.font import (
     add_feature,
     add_nerd_icons,
@@ -43,9 +43,9 @@ from common.font import (
 )
 from common.paths import CONFIG, DIST, INPUT, LICENSE, LICENSES, PYPROJECT
 
+from .dejavu_variants import DEJAVU_GLYPHS, DEJAVU_VARIANTS
 from .embolden import embolden
 from .glyphs import VARIANTS
-from .proto_variants import PROTO_VARIANTS
 from .script_variants import SCRIPT_VARIANTS
 
 FAMILY = "Sotiak Mono"
@@ -76,7 +76,7 @@ SERIF_LEFTS = {
 }
 # Upright j is shifted right to balance the cell; matches JetBrains Mono's right edge.
 J_SHIFT = {"Regular": 31, "Bold": 31}
-# M PLUS 1 is the Japanese donor; BIZ UD Gothic remains as a symbol fallback.
+# M PLUS 1 is the Japanese donor.
 JAPANESE_VF = "MPLUS1-VF.ttf"
 ASCENDER_CHARS = set("bdfhkl")
 # Consolas-like lowercase shoulders: shift the arch right while the joins to
@@ -128,17 +128,12 @@ SHOULDER_FACTORS = {
         26: 0.3,
     },
 }
-# 0xProto's v/V/w/W/A fill more of the cell; thin them back to Sotiak Mono's
-# weight after scaling. BoldItalic borrows the Italic shapes and gains weight.
-PROTO_GLYPHS = "vVwWA"
-PROTO_LOWER = "ecs"
-PROTO_X_HEIGHT = 550
-PROTO_CAP_HEIGHT = 710
-PROTO_THIN = {"Regular": 14, "Bold": 19, "Italic": 14, "BoldItalic": 0}
-PROTO_STRENGTH = {"BoldItalic": 22}
-PROTO_THIN_OVERRIDES = {"Bold": {"v": 13, "V": 13, "w": -3, "W": -3, "A": 13}}
-PROTO_STRENGTH_OVERRIDES = {"BoldItalic": {"w": 28, "W": 28}}
-PROTO_LOWER_THIN = {"Regular": 0, "Bold": 11, "Italic": 0, "BoldItalic": 0}
+DEJAVU_THIN = {
+    "Regular": {},
+    "Bold": {"e": 4, "c": 10, "s": 4},
+    "Italic": {},
+    "BoldItalic": {"e": 12, "c": 34, "s": 4},
+}
 
 
 def project_version():
@@ -150,19 +145,13 @@ def project_version():
 
 def source_paths(style):
     """Return all Japanese donors; only their cmap coverage is needed by tests."""
-    return [
-        INPUT / JAPANESE_VF,
-        INPUT / f"BIZUDGothic-{BIZ_STYLES[STYLES[style]]}.ttf",
-    ]
+    return [INPUT / JAPANESE_VF]
 
 
 def japanese_donors(style, regular_weight, bold_weight):
     """Return (path, variable-weight) pairs for the Japanese glyphs."""
     weight = regular_weight if STYLES[style] == 400 else bold_weight
-    return [
-        (INPUT / JAPANESE_VF, weight),
-        (INPUT / f"BIZUDGothic-{BIZ_STYLES[STYLES[style]]}.ttf", None),
-    ]
+    return [(INPUT / JAPANESE_VF, weight)]
 
 
 def empty_program():
@@ -291,57 +280,16 @@ def copy_true_italic(font, style, cmap):
         refresh_composites(font, {cmap[ord(char)] for char in "afyg"})
 
 
-def copy_proto_glyphs(font, style, cmap):
-    """Use 0xProto's wide-interior v/V/w/W/A, fitted to the cell and weight."""
+def copy_dejavu_lower(font, style, cmap):
+    """Use DejaVu Sans Mono's e/c/s, fitted to the cell and weight."""
     glyf = font["glyf"]
     metrics = font["hmtx"].metrics
     half = metrics[cmap[32]][0]
-    x_height = glyf[cmap[ord("x")]].yMax
-    cap_height = glyf[cmap[ord("H")]].yMax
-    specs = PROTO_VARIANTS["Italic" if style == "BoldItalic" else style]
+    specs = DEJAVU_VARIANTS[style]
     roots = set()
-    for char in PROTO_GLYPHS:
+    for char in DEJAVU_GLYPHS:
         spec = specs[char]
-        thin = PROTO_THIN_OVERRIDES.get(style, {}).get(char, PROTO_THIN[style])
-        strength = PROTO_STRENGTH_OVERRIDES.get(style, {}).get(char, PROTO_STRENGTH.get(style, 0))
-        nominal = PROTO_X_HEIGHT if char.islower() else PROTO_CAP_HEIGHT
-        target = x_height if char.islower() else cap_height
-        scale_x = half / spec["advance"]
-        scale_y = target / nominal
-        glyph = make_glyph(
-            ((otRound(x * scale_x), otRound(y * scale_y)) for x, y in spec["points"]),
-            spec["ends"],
-            spec["flags"],
-        )
-        glyph.recalcBounds(glyf)
-        if thin:
-            embolden(glyph, -thin, 0)
-        if strength:
-            embolden(glyph, strength, 0)
-        glyph.recalcBounds(glyf)
-        dx = otRound((half - glyph.xMin - glyph.xMax) / 2)
-        if dx:
-            glyph.coordinates.translate((dx, 0))
-        glyph.recalcBounds(glyf)
-        normalize_overlap(glyph)
-        target_name = cmap[ord(char)]
-        glyf[target_name] = glyph
-        metrics[target_name] = (half, glyph.xMin)
-        roots.add(target_name)
-    refresh_composites(font, roots)
-
-
-def copy_proto_lower(font, style, cmap):
-    """Use 0xProto's flatter e/c/s terminals, fitted to the cell and weight."""
-    glyf = font["glyf"]
-    metrics = font["hmtx"].metrics
-    half = metrics[cmap[32]][0]
-    specs = PROTO_VARIANTS["Italic" if style == "BoldItalic" else style]
-    thin = PROTO_LOWER_THIN[style]
-    strength = PROTO_STRENGTH.get(style, 0)
-    roots = set()
-    for char in PROTO_LOWER:
-        spec = specs[char]
+        thin = DEJAVU_THIN[style].get(char, 0)
         target = glyf[cmap[ord(char)]].yMax
         source_top = max(y for _, y in spec["points"])
         scale = target / source_top
@@ -353,9 +301,6 @@ def copy_proto_lower(font, style, cmap):
         glyph.recalcBounds(glyf)
         if thin:
             embolden(glyph, -thin, 0)
-            glyph.recalcBounds(glyf)
-        if strength:
-            embolden(glyph, strength, 0)
             glyph.recalcBounds(glyf)
         dx = otRound((half - glyph.xMin - glyph.xMax) / 2)
         if dx:
@@ -504,7 +449,12 @@ def set_names(font, style, donor_notice, version):
     copyright_text = font["name"].getDebugName(0) + "\n" + donor_notice
     terms = "\n\n".join(
         (LICENSES / name).read_text()
-        for name in ("BIZ-OFL.txt", "Iosevka-OFL.txt", "MPLUS1-OFL.txt", "0xProto-OFL.txt")
+        for name in (
+            "DejaVu-LICENSE.txt",
+            "Iosevka-OFL.txt",
+            "MPLUS1-OFL.txt",
+            "0xProto-OFL.txt",
+        )
     )
     label = STYLE_LABELS[style]
     values = {
@@ -708,8 +658,7 @@ def build_face(
         metrics = font["hmtx"].metrics
         disable_ligatures(font)
         copy_true_italic(font, style, cmap)
-        copy_proto_glyphs(font, style, cmap)
-        copy_proto_lower(font, style, cmap)
+        copy_dejavu_lower(font, style, cmap)
         copy_flat_t(font, style, cmap)
         copy_italic_k(font, style, cmap)
         copy_hanging_m(font, style, cmap)

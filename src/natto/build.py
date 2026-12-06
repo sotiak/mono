@@ -1,4 +1,4 @@
-"""Build the Natto family from Noto Sans Mono, M PLUS 1, and BIZ UD Gothic."""
+"""Build the Natto family from Noto Sans Mono and M PLUS 1."""
 
 import math
 import os
@@ -16,7 +16,7 @@ from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates
 from fontTools.varLib.instancer import instantiateVariableFont
 from ttfautohint import run as run_ttfautohint
 
-from common.fetch import BIZ_STYLES, ensure_inputs
+from common.fetch import ensure_inputs
 from common.font import (
     add_nerd_icons,
     add_spacing_ligatures,
@@ -45,13 +45,18 @@ STYLE_LABELS = {
 ITALIC_STYLES = {"Italic", "BoldItalic"}
 # Noto Sans Mono draws the Latin; the italic styles shear the same outlines.
 LATIN_VF = "NotoSansMono-VF.ttf"
-# M PLUS 1 draws the Japanese; BIZ UD Gothic remains as a symbol fallback.
+# M PLUS 1 draws the Japanese.
 JAPANESE_VF = "MPLUS1-VF.ttf"
 # 0xProto and Consolas centre their operator glyphs on one vertical axis so
 # ligatures such as -> and := line up. Noto Sans Mono keeps text-font vertical
 # positions, so the symbols used by the ligature set are re-centred first.
 OPERATOR_AXIS_RATIO = 0.555  # of the x-height, matching 0xProto
 OPERATOR_GLYPHS = "=-+<>/\\*"
+# Noto Sans Mono's f crossbar sits at the x-height; lower it a little so the
+# glyph reads like the f in Iosevka and other programming fonts.
+F_CROSSBAR_DROP = 60
+# Point indices of the crossbar in Noto Sans Mono's single-contour f.
+F_CROSSBAR_POINTS = (1, 2, 3, 4, 20, 21, 22, 23)
 
 
 def version(cfg=None):
@@ -134,13 +139,25 @@ def center_operators(font, cmap):
     refresh_composites(font, roots)
 
 
+def lower_f_crossbar(font, cmap):
+    """Lower the f crossbar by F_CROSSBAR_DROP units."""
+    glyf = font["glyf"]
+    name = cmap[ord("f")]
+    glyph = glyf[name]
+    if glyph.numberOfContours != 1 or len(glyph.coordinates) != 25:
+        raise ValueError("unexpected f outline: expected Noto Sans Mono's f")
+    for index in F_CROSSBAR_POINTS:
+        x, y = glyph.coordinates[index]
+        glyph.coordinates[index] = (x, y - F_CROSSBAR_DROP)
+    glyph.recalcBounds(glyf)
+    font["hmtx"][name] = (font["hmtx"][name][0], glyph.xMin)
+    refresh_composites(font, {name})
+
+
 def japanese_donors(style, regular_weight, bold_weight):
     """Return (path, variable-weight) pairs for the Japanese glyphs."""
     weight = regular_weight if STYLES[style] == 400 else bold_weight
-    return [
-        (INPUT / JAPANESE_VF, weight),
-        (INPUT / f"BIZUDGothic-{BIZ_STYLES[STYLES[style]]}.ttf", None),
-    ]
+    return [(INPUT / JAPANESE_VF, weight)]
 
 
 def shear_latin(font, half, slant):
@@ -215,7 +232,6 @@ def set_names(font, style, notices, release_version):
     terms = "\n\n".join(
         "\n".join(line.rstrip() for line in path.read_text().splitlines())
         for path in (
-            LICENSES / "BIZ-OFL.txt",
             LICENSES / "MPLUS1-OFL.txt",
             LICENSES / "NotoSansMono-OFL.txt",
         )
@@ -292,6 +308,7 @@ def build_face(
                 uvs.extend((cp, selector, name) for cp, name in entries)
 
     center_operators(font, cmap)
+    lower_f_crossbar(font, cmap)
     italic = style in ITALIC_STYLES
     slant = math.tan(math.radians(slant_degrees)) if italic else 0
     if italic:
