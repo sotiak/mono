@@ -1,4 +1,4 @@
-"""Build the Natto family from Noto Sans Mono and M PLUS 1."""
+"""Build the Natto family from Noto Sans Mono and Noto Sans JP."""
 
 import math
 import os
@@ -45,8 +45,8 @@ STYLE_LABELS = {
 ITALIC_STYLES = {"Italic", "BoldItalic"}
 # Noto Sans Mono draws the Latin; the italic styles shear the same outlines.
 LATIN_VF = "NotoSansMono-VF.ttf"
-# M PLUS 1 draws the Japanese.
-JAPANESE_VF = "MPLUS1-VF.ttf"
+# Noto Sans JP draws every non-Latin glyph.
+JAPANESE_VF = "NotoSansJP-VF.ttf"
 # 0xProto and Consolas centre their operator glyphs on one vertical axis so
 # ligatures such as -> and := line up. Noto Sans Mono keeps text-font vertical
 # positions, so the symbols used by the ligature set are re-centred first.
@@ -232,7 +232,7 @@ def set_names(font, style, notices, release_version):
     terms = "\n\n".join(
         "\n".join(line.rstrip() for line in path.read_text().splitlines())
         for path in (
-            LICENSES / "MPLUS1-OFL.txt",
+            LICENSES / "NotoSansJP-OFL.txt",
             LICENSES / "NotoSansMono-OFL.txt",
         )
     )

@@ -1,9 +1,9 @@
 [japanese]
-# Natto（Noto Sans Mono + M PLUS 1）用。Sotiakは下の[sotiak.japanese]を使う。
-scale = 1.05  # 入力と出力のUPM比で換算。1.0が原寸。M PLUS 1の字面をNotoの欧文に合わせる
+# Natto（Noto Sans Mono + Noto Sans JP）用。Sotiakは下の[sotiak.japanese]を使う。
+scale = 1.05  # 入力と出力のUPM比で換算。1.0が原寸。Noto Sans JPの字面をNotoの欧文に合わせる
 baseline_shift = 0  # フォント単位。正の値で上へ移動
-regular_weight = 405  # M PLUS 1の可変軸。Noto Sans Mono Regularの画線に合わせる
-bold_weight = 535  # 同Bold
+regular_weight = 415  # Noto Sans JPの可変軸。Noto Sans Mono Regularの画線に合わせる
+bold_weight = 600  # 同Bold
 
 [sotiak]
 cell_width = 550  # 半角セル幅（UPM=1000）。全角は2倍
@@ -12,11 +12,11 @@ capital_scale = 0.87  # 大文字・数字・アセンダーの高さ倍率
 latin_strength = 4  # セル縮小で細くなった欧文の縦画を戻す（フォント単位・x方向）
 
 [sotiak.japanese]
-scale = 0.96  # M PLUS 1の字面倍率
+scale = 0.96  # Noto Sans JPの字面倍率
 baseline_shift = 0  # フォント単位。正の値で上へ移動
 italic_degrees = 9  # Italic・Bold Italicの日本語。0で立体
-regular_weight = 430  # M PLUS 1の可変軸。字面を大きくしたぶん少し軽くしてSotiakのRegularと太さを合わせる
-bold_weight = 680  # 同Bold
+regular_weight = 440  # Noto Sans JPの可変軸。セルに合わせて縮小したぶん太くしてSotiakのRegularと太さを合わせる
+bold_weight = 720  # 同Bold
 regular_strength = 0  # Regularの日本語だけに適用。0で元の太さ
 bold_strength = 0  # 日本語太字の画線に加える幅。0で元の太さ
 italic_strength = 0  # Italicの日本語だけに適用。0で従来の太さ
@@ -26,7 +26,7 @@ visible_fullwidth_space = true  # U+3000の既定表示。ss20で反転
 nerd_icons = true  # 私用領域のアイコンを半角1セルで追加
 
 [natto]
-version = "0.2.0"
+version = "0.3.0"
 italic_degrees = 10  # Italic・Bold Italicで欧文と和文を傾ける角度。0で立体
 regular_weight = 385  # Noto Sans Monoの可変軸。和文の画線に合わせる
 bold_weight = 585  # 同Bold。素の700は和文より重い

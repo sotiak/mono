@@ -96,7 +96,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 Third-party notices
 
 Sotiak Mono and Natto are based on Iosevka (Copyright 2015-2026 Renzhi Li,
-SIL Open Font License 1.1), M PLUS 1 (Copyright 2021 The M+ FONTS Project
-Authors, SIL Open Font License 1.1), and Noto Sans Mono, and include patched
-Nerd Fonts glyphs. The full notices are in assets/licenses/ and are embedded in
+SIL Open Font License 1.1), Noto Sans Mono, and Noto Sans JP (Copyright 2014-2021
+Adobe, SIL Open Font License 1.1), and include patched Nerd Fonts glyphs. The full notices are in assets/licenses/ and are embedded in
 the generated fonts.

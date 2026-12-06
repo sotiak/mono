@@ -27,13 +27,13 @@ def test_verify_inputs_checks_lock_and_files(
         fetch.verify_inputs(tmp_path)
 
 
-def test_mplus_downloads_vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_notojp_downloads_vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     def download(url: str, dest: Path, source: object) -> None:
         dest.write_bytes(b"font")
 
     monkeypatch.setattr(fetch, "_download", download)
-    fetch._fetch_mplus({"url": "https://example.test"}, tmp_path, tmp_path)
-    assert (tmp_path / "MPLUS1-VF.ttf").read_bytes() == b"font"
+    fetch._fetch_notojp({"url": "https://example.test"}, tmp_path, tmp_path)
+    assert (tmp_path / "NotoSansJP-VF.ttf").read_bytes() == b"font"
 
 
 def test_noto_downloads_vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

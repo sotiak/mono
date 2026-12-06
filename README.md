@@ -1,6 +1,6 @@
 # Sotiak Mono
 
-Sotiak Monoは、Iosevkaの欧文にDejaVu Sans Monoのe/c/sを取り入れ、和文にM PLUS 1を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。イタリックには0xProto由来のスクリプト体（ss01）を備えています。
+Sotiak Monoは、Iosevkaの欧文にDejaVu Sans Monoのe/c/sを取り入れ、欧文以外をNoto Sans JPで補った、Nerd Fonts対応のプログラミング用フォントです。イタリックには0xProto由来のスクリプト体（ss01）を備えています。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/images/specimen-hero-dark.png">
@@ -23,7 +23,7 @@ Sotiak Monoは、Iosevkaの欧文にDejaVu Sans Monoのe/c/sを取り入れ、�
 
 ## Natto
 
-Nattoは、Noto Sans Monoの欧文とM PLUS 1の和文を組み合わせた別ファミリーです。立体はNoto Sans Monoの字形と送り幅を使い、合字に関わる演算子（= - + < > / \ *）は0xProtoと同じ軸に中心を揃えています。イタリックは欧文・和文とも同じ角度（10°）で機械的に傾けた合成イタリックです。和文は可変ウェイトで欧文の画線に合わせます。Regular / Bold / Italic / Bold Italicの4スタイルで、0xProtoと同じ字形を崩さない合字（ss19。既定ではオフ）とTexture Healing（calt）を備えます（可視全角スペースとNerd Fontsは共通設定に従います）。
+Nattoは、Noto Sans Monoの欧文とNoto Sans JPの和文を組み合わせた別ファミリーです。立体はNoto Sans Monoの字形と送り幅を使い、合字に関わる演算子（= - + < > / \ *）は0xProtoと同じ軸に中心を揃えています。イタリックは欧文・和文とも同じ角度（10°）で機械的に傾けた合成イタリックです。和文は可変ウェイトで欧文の画線に合わせます。Regular / Bold / Italic / Bold Italicの4スタイルで、0xProtoと同じ字形を崩さない合字（ss19。既定ではオフ）とTexture Healing（calt）を備えます（可視全角スペースとNerd Fontsは共通設定に従います）。
 
 - ビルド: `uv run build-natto`
 - 出力: `dist/Natto-*.ttf`
@@ -53,7 +53,7 @@ fontspector --configuration natto-fontbakery.toml dist/Natto-*.ttf
 
 ### Build configuration
 
-`config.toml`でフォントビルド時のパラメータを設定できます。`[sotiak]`はSotiakのセル幅、欧文の高さ倍率、縦画のウェイト補正、`[sotiak.japanese]`はM PLUS 1の倍率とウェイトを持ちます。`[japanese]`はNattoのM PLUS 1の倍率・ウェイト、`[natto]`はNoto Sans Monoのウェイトとイタリックの傾きを持ちます。
+`config.toml`でフォントビルド時のパラメータを設定できます。`[sotiak]`はSotiakのセル幅、欧文の高さ倍率、縦画のウェイト補正、`[sotiak.japanese]`はNoto Sans JPの倍率とウェイトを持ちます。`[japanese]`はNattoのNoto Sans JPの倍率・ウェイト、`[natto]`はNoto Sans Monoのウェイトとイタリックの傾きを持ちます。
 
 ### Release publishing
 
@@ -61,4 +61,4 @@ Sotiak Monoは`pyproject.toml`の`project.version`を繰り上げて`v*`タグ�
 
 ## ライセンス
 
-SIL Open Font License 1.1。Iosevka、M PLUS 1、Noto Sans Mono、Nerd Fonts、0xProto、DejaVu、JetBrains Monoの帰属表示は[assets/licenses](assets/licenses)にあります。
+SIL Open Font License 1.1。Iosevka、Noto Sans JP、Noto Sans Mono、Nerd Fonts、0xProto、DejaVu、JetBrains Monoの帰属表示は[assets/licenses](assets/licenses)にあります。

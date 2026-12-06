@@ -45,6 +45,7 @@ def test_family_and_cell():
             assert half == 600
             assert font["head"].unitsPerEm == 1000
             assert font["hmtx"][cmap[ord("日")]][0] == 2 * half
+            assert font["hmtx"][cmap[ord("ｶ")]][0] == half
             assert font["name"].getDebugName(1) == FAMILY
             assert font["name"].getDebugName(2) == STYLE_LABELS[style]
             assert font["name"].getDebugName(3) == f"{version()};{FILE_PREFIX}-{style}"
@@ -171,7 +172,7 @@ def test_f_crossbar_is_lowered():
             assert font["hmtx"][cmap[ord("f")]] == base["hmtx"][base_cmap[ord("f")]]
 
 
-def test_japanese_matches_mplus1():
+def test_japanese_matches_noto_sans_jp():
     scale, shift, regular_weight, bold_weight = japanese_config(CFG)
     slant = math.tan(math.radians(italic_degrees(CFG)))
     for style in STYLES:

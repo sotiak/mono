@@ -4,6 +4,12 @@ exclude_checks = [
   "whitespace_ink", # U+3000 is drawn on purpose by default; ss20 inverts it.
 ]
 
+["file_size"]
+# All non-Latin glyphs come from Noto Sans JP, which puts the faces above the
+# 9 MiB default. Keep the guard, but allow the full CJK coverage.
+WARN_SIZE = 1048576 # 1 MiB
+FAIL_SIZE = 12582912 # 12 MiB
+
 ["name/repeating_characters"]
 # The embedded OFL text keeps its decorative ---- rules and double spaces.
 name_ids_to_be_skipped = [13]

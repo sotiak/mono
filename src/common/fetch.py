@@ -27,7 +27,7 @@ IOSEVKA_ITALIC_STYLES = {
 
 def _expected_files() -> set[str]:
     files = {f"Iosevka-{style}.ttf" for style in IOSEVKA_STYLES} | {
-        "MPLUS1-VF.ttf",
+        "NotoSansJP-VF.ttf",
         "NerdSymbols.ttf",
         "NotoSansMono-VF.ttf",
     }
@@ -99,10 +99,10 @@ def _fetch_iosevka(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
             )
 
 
-def _fetch_mplus(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
+def _fetch_notojp(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
     _download(
         source["url"].format_map(source),
-        staging / "MPLUS1-VF.ttf",
+        staging / "NotoSansJP-VF.ttf",
         source,
     )
 
@@ -136,7 +136,7 @@ def fetch_inputs(force: bool = False) -> None:
         staging = tmp / "inputs"
         staging.mkdir()
         _fetch_iosevka(sources["iosevka"], tmp, staging)
-        _fetch_mplus(sources["mplus1"], tmp, staging)
+        _fetch_notojp(sources["notojp"], tmp, staging)
         _fetch_nerd(sources["nerd"], tmp, staging)
         _fetch_noto(sources["noto"], tmp, staging)
         (staging / ".lock").write_text(_source_digest(sources) + "\n")

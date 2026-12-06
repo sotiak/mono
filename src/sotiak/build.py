@@ -76,8 +76,8 @@ SERIF_LEFTS = {
 }
 # Upright j is shifted right to balance the cell; matches JetBrains Mono's right edge.
 J_SHIFT = {"Regular": 31, "Bold": 31}
-# M PLUS 1 is the Japanese donor.
-JAPANESE_VF = "MPLUS1-VF.ttf"
+# Noto Sans JP draws every non-Latin glyph.
+JAPANESE_VF = "NotoSansJP-VF.ttf"
 ASCENDER_CHARS = set("bdfhkl")
 # Consolas-like lowercase shoulders: shift the arch right while the joins to
 # both stems stay fixed.
@@ -452,7 +452,7 @@ def set_names(font, style, donor_notice, version):
         for name in (
             "DejaVu-LICENSE.txt",
             "Iosevka-OFL.txt",
-            "MPLUS1-OFL.txt",
+            "NotoSansJP-OFL.txt",
             "0xProto-OFL.txt",
         )
     )

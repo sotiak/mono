@@ -66,7 +66,7 @@ ROWS = [
     ("if (値 != 0) { return 値; }", 27),
     ("|AB|CD|EF|GH|", 13),
     ("|日　本|日  本|", 15),
-    ("|Ａ|あ|09|。|", 13),
+    ("|Ａ|ｶﾅ|09|。|", 13),
 ]
 
 
@@ -352,7 +352,7 @@ class FontTests(unittest.TestCase):
                     self.assertIn(width, (0, half, half * 2), hex(cp))
                     if width and unicodedata.east_asian_width(chr(cp)) in {"W", "F"}:
                         self.assertEqual(width, 2 * half, hex(cp))
-                for ch in "ABC09!=":
+                for ch in "ｱｶﾅ ABC09!=":
                     self.assertEqual(out["hmtx"][cmap[ord(ch)]][0], half)
                 for ch in "漢字あア、。「」Ａ０　":
                     self.assertEqual(out["hmtx"][cmap[ord(ch)]][0], 2 * half)
@@ -508,7 +508,7 @@ class FontTests(unittest.TestCase):
                 TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as italic,
                 TTFont(DIST / f"{FILE_PREFIX}-{roman}.ttf") as upright,
             ):
-                for ch in "日あカ。、":
+                for ch in "日あカ。、ｱ":
                     a = italic["glyf"][italic.getBestCmap()[ord(ch)]]
                     b = upright["glyf"][upright.getBestCmap()[ord(ch)]]
                     if JP.get("italic_degrees", 8) >= 1:
@@ -636,7 +636,7 @@ class FontTests(unittest.TestCase):
                 )
                 self.assertTrue(all(raster.getmask(ch).getbbox() for ch in sample if ch != " "))
                 ImageDraw.Draw(sheet).text((200, 12 + i * 311), sample, font=raster, fill="#15232b")
-            for line in ("日本語", "あア", "Ａ０"):
+            for line in ("日本語", "ｶﾅ", "Ａ０"):
                 self.assertTrue(raster.getmask(line).getbbox())
 
     def test_opentype_specimen_features(self):

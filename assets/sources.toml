@@ -9,11 +9,11 @@ sha256 = "cbc7e758dc5ae49d88b77aad4997e226c8462c700c1bf86832fa7ac33b4c5077"
 url = "https://github.com/be5invis/Iosevka/releases/download/v{version}/PkgTTF-IosevkaSS03-{version}.zip"
 
 # Google Fonts is a rolling repository, so pin the commit that last changed
-# the M PLUS 1 variable font. Renovate cannot update this block automatically.
-[mplus1]
-commit = "e20f9bdde5d8538dcef0c95022d1d3d12acbc453"
-sha256 = "32dab296a06c3e87841ecd2bc9912434a964ad541e22ea19f764969dae93fced"
-url = "https://raw.githubusercontent.com/google/fonts/{commit}/ofl/mplus1/MPLUS1%5Bwght%5D.ttf"
+# the Noto Sans JP variable font. Renovate cannot update this block automatically.
+[notojp]
+commit = "295d98a7a0c17c68f1341eaeea354e7960ea70d3"
+sha256 = "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f"
+url = "https://raw.githubusercontent.com/google/fonts/{commit}/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf"
 
 [nerd]
 tag = "v3.3.0"
