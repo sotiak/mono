@@ -1,0 +1,103 @@
+.type-cover,
+.cover-specs {
+  --cover-ink: #20211d;
+  --cover-red: #ff5838;
+  color: var(--cover-ink);
+  font-family: "Sotiak Mono", ui-monospace, monospace;
+}
+
+.type-cover {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: clamp(2rem, 5vw, 5rem);
+  padding-block: clamp(2.25rem, 4vw, 4rem);
+}
+.cover-copy { align-self: center; }
+.cover-kicker,
+.plate-index,
+.cover-plate figcaption,
+.cover-specs dt {
+  font-size: .6875rem;
+  font-weight: 600;
+  letter-spacing: .09em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+.cover-kicker { display: flex; align-items: center; gap: .7em; margin: 0; }
+.cover-kicker::before { content: ""; inline-size: .72em; block-size: .72em; background: var(--cover-red); }
+.cover-kicker span { color: #716e65; }
+.type-cover h1 {
+  margin: .17em 0 .16em -.065em;
+  font-size: clamp(4.25rem, 1.2rem + 8.5vw, 10.5rem);
+  font-weight: 700;
+  line-height: .9;
+  letter-spacing: -.085em;
+}
+.type-cover h1 span { display: block; }
+.cover-intro { margin: 1.3rem 0 .4rem; font-size: clamp(1rem, .77rem + .6vw, 1.4rem); font-weight: 600; line-height: 1.6; }
+.cover-lineage { margin: 0; color: #55544d; font-size: .8125rem; line-height: 1.55; }
+.cover-actions { display: flex; gap: 1.5rem; align-items: center; flex-wrap: wrap; margin-block-start: 1.5rem; }
+.cover-actions a { display: inline-flex; align-items: center; gap: .7em; font-size: .875rem; font-weight: 600; line-height: 1.5; }
+.cover-download { color: #fffaf0; background: var(--cover-ink); padding: .8em 1.25em; text-decoration: none; }
+.cover-download:hover { color: var(--cover-ink); background: var(--cover-red); }
+.cover-source { color: var(--cover-ink); text-underline-offset: .25em; }
+.cover-source:hover { text-decoration-thickness: 2px; }
+.cover-actions a:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.cover-download:focus-visible { outline-color: var(--cover-ink) !important; }
+
+.cover-plate {
+  margin: 0;
+  color: var(--cover-ink);
+  background: var(--cover-red);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-inline-size: 0;
+}
+.plate-index,
+.cover-plate figcaption { display: flex; gap: .6rem; align-items: center; justify-content: space-between; padding: 1rem 1.2rem; }
+.plate-index span:first-child { border: 1px solid; padding: .12rem .35rem; }
+.plate-drawing { width: 100%; height: auto; display: block; }
+/* Two-glyph specimen interpolated from the five upright release masters. */
+@font-face {
+  font-family: "Sotiak Plate";
+  src: url("assets/SotiakMono-Plate.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+.plate-glyph { font-family: "Sotiak Plate", "Sotiak Mono", ui-monospace, monospace; }
+.plate-motion { display: none; }
+@keyframes plate-weight { from { font-weight: 300; } to { font-weight: 700; } }
+@supports selector(:has(:checked)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .plate-glyph { animation: plate-weight 2.8s ease-in-out infinite alternate; }
+    .plate-motion { display: inline-flex; align-items: center; gap: .3em; padding-block: .3em; cursor: pointer; }
+    .plate-motion input { margin: 0; accent-color: var(--cover-ink); }
+    .cover-plate:has(#plate-pause:checked) .plate-glyph { animation-play-state: paused; }
+  }
+}
+.cover-plate figcaption { border-block-start: 1px solid rgb(32 33 29 / 50%); }
+.cover-plate figcaption b { margin-inline-start: .3rem; }
+
+.cover-specs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  border-block: 1px solid var(--cover-ink);
+}
+.cover-specs > div { padding: 1rem clamp(.7rem, 2vw, 2rem); }
+.cover-specs > div:first-child { padding-inline-start: 0; }
+.cover-specs > div + div { border-inline-start: 1px solid #c8c5ba; }
+.cover-specs dt { color: #56554e; }
+.cover-specs dd { margin: .3rem 0 0; font-size: clamp(1rem, .65rem + 1vw, 1.6rem); line-height: 1.25; font-weight: 600; letter-spacing: -.045em; }
+
+@media (max-width: 48rem) {
+  .type-cover { grid-template-columns: minmax(0, 1fr); gap: 2rem; }
+  .type-cover h1 { font-size: clamp(4.75rem, 2rem + 11vw, 7.75rem); }
+  .plate-index,
+  .cover-plate figcaption { padding: .75rem 1rem; }
+  .cover-specs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cover-specs > div:nth-child(3) { padding-inline-start: 0; border-inline-start: 0; }
+  .cover-specs > div:nth-child(n+3) { border-block-start: 1px solid #c8c5ba; }
+}

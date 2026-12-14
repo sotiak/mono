@@ -6,47 +6,93 @@
   <title>Sotiak Mono — 日本語対応の等幅フォント</title>
   <meta name="description" content="Sotiak Monoは、Recursive Mono Linearの欧文とNoto Sans JPの和文を組み合わせた、Nerd Fonts対応の等幅プログラミングフォントです。">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="cover.css">
+  <link rel="stylesheet" href="tester.css">
   <script src="site.js" defer></script>
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="./">Sotiak Mono</a>
+    <a class="brand" href="./"><span class="brand-mark" aria-hidden="true">S</span>Sotiak Mono</a>
     <nav aria-label="リンク">
-      <a href="https://github.com/sotiak/mono">GitHub</a>
-      <a class="button small" href="https://github.com/sotiak/mono/releases/latest">ダウンロード</a>
+      <a href="#tester">Type tester</a><a href="#playground-title">Code studies</a>
+      <a class="button small" href="https://github.com/sotiak/mono/releases/latest">Download ↓</a>
     </nav>
   </header>
 
   <main>
-    <section class="hero">
-      <p class="badge">Recursive Mono Linear × Noto Sans JP</p>
-      <h1>Sotiak Mono</h1>
-      <p class="lead">
-        日本語と欧文を同じリズムで組める、等幅プログラミングフォント。
-        合字も字形の切り替えも、このページで試せます。
-      </p>
-      <p class="actions">
-        <a class="button" href="https://github.com/sotiak/mono/releases/latest">最新版をダウンロード</a>
-        <a class="button ghost" href="https://github.com/sotiak/mono">ソースを見る</a>
-      </p>
+    <section class="type-cover" aria-labelledby="cover-title">
+      <div class="cover-copy">
+        <p class="cover-kicker" lang="en">Typeface specimen <span>/</span> JP + Latin</p>
+        <h1 id="cover-title" lang="en">Sotiak <span>Mono</span></h1>
+        <p class="cover-intro">日本語と欧文を、同じリズムで。<br>コードのための等幅フォント。</p>
+        <p class="cover-lineage" lang="en">Recursive Mono Linear × Noto Sans JP</p>
+        <div class="cover-actions">
+          <a class="cover-download" href="https://github.com/sotiak/mono/releases/latest">ダウンロード <span aria-hidden="true">↓</span></a>
+          <a class="cover-source" href="https://github.com/sotiak/mono" lang="en">GitHub <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <figure class="cover-plate" aria-labelledby="plate-caption">
+        <div class="plate-index"><span lang="en">SM / 01</span><label class="plate-motion"><input type="checkbox" id="plate-pause"> 動きを止める</label><span lang="en">WGHT 300–700</span></div>
+        <svg class="plate-drawing" viewBox="0 0 440 300" aria-hidden="true" focusable="false">
+          <defs>
+            <pattern id="cover-grid" width="22" height="22" patternUnits="userSpaceOnUse">
+              <path d="M22 0H0V22" fill="none" stroke="currentColor" stroke-width=".6" opacity=".34"/>
+            </pattern>
+          </defs>
+          <rect x="0" y="0" width="440" height="300" fill="url(#cover-grid)"/>
+          <g fill="none" stroke="currentColor" stroke-width=".85" opacity=".68">
+            <path d="M0 66H440M0 208H440M55 24V266M165 24V266M385 24V266" stroke-dasharray="4 4"/>
+            <path d="M55 256H385M55 250V262M165 250V262M385 250V262"/>
+          </g>
+          <g class="plate-glyph" fill="currentColor" font-size="183.333" font-weight="600"><text x="55" y="207">a</text><text x="165" y="207">字</text></g>
+          <g fill="currentColor"><circle cx="55" cy="208" r="2.5"/><circle cx="165" cy="208" r="2.5"/><circle cx="385" cy="208" r="2.5"/></g>
+          <g fill="currentColor" font-size="11" font-weight="600" text-anchor="middle" letter-spacing="1"><text x="110" y="279">600</text><text x="275" y="279">1200</text></g>
+        </svg>
+        <figcaption id="plate-caption"><span lang="en">FIG. 01</span><span>欧文と和文の字幅比 <b>1:2</b></span></figcaption>
+      </figure>
     </section>
 
-    <section class="panel">
-      <img src="assets/specimen-hero.png" alt="Sotiak Monoの5ウェイトとイタリックの見本" width="1500" height="492">
-    </section>
+    <dl class="cover-specs" aria-label="書体仕様" lang="en">
+      <div><dt>Weights</dt><dd>05</dd></div>
+      <div><dt>Italic angle</dt><dd>9°</dd></div>
+      <div><dt>Kanji coverage</dt><dd>JIS X 0208</dd></div>
+      <div><dt>Icon support</dt><dd>Nerd Fonts</dd></div>
+    </dl>
 
-    <ul class="stats" aria-label="仕様">
-      <li><strong>5</strong> weights</li>
-      <li><strong>9°</strong> italic</li>
-      <li><strong>JIS X 0208</strong> kanji</li>
-      <li><strong>600</strong> unit cell</li>
-      <li><strong>Nerd Fonts</strong> ready</li>
-    </ul>
+    <section class="type-tester" id="tester" aria-labelledby="tester-title">
+      <p class="tester-index" lang="en">01 / TYPE TESTER</p>
+      <h2 id="tester-title">試し打ち</h2>
+      <div class="tester-sheet">
+        <div class="tester-toolbar" id="tester-toolbar" hidden>
+          <fieldset class="tester-faces">
+            <legend>スタイル</legend>
+            <div class="tester-choices" lang="en">
+              <input type="radio" name="tester-face" id="tester-regular" value="regular" checked><label for="tester-regular">Regular</label>
+              <input type="radio" name="tester-face" id="tester-semibold" value="semibold"><label for="tester-semibold">SemiBold</label>
+              <input type="radio" name="tester-face" id="tester-bold" value="bold"><label for="tester-bold">Bold</label>
+              <input type="radio" name="tester-face" id="tester-italic" value="italic"><label for="tester-italic">Italic</label>
+            </div>
+          </fieldset>
+          <div class="tester-scale">
+            <label for="tester-size">文字サイズ</label>
+            <input type="range" id="tester-size" min="16" max="96" value="48">
+            <output for="tester-size" id="tester-size-value" aria-hidden="true">48 px</output>
+          </div>
+        </div>
+        <div class="tester-paper">
+          <label for="tester-text">見本文を編集</label>
+          <textarea id="tester-text" rows="2" spellcheck="false" aria-describedby="tester-note">文字を組む。
+Type in rhythm.</textarea>
+        </div>
+      </div>
+      <p id="tester-note">試し打ち用のWebフォントに含まれない文字は、端末のフォントで表示されます。</p>
+    </section>
 
     <section class="playground" aria-labelledby="playground-title">
       <div class="section-head">
-        <h2 id="playground-title">コードで試す</h2>
-        <p>スイッチで合字・Texture Healing・イタリックを切り替えられます。</p>
+        <p class="folio">02 / CODE STUDIES</p>
+        <h2 id="playground-title">Code studies<span>.</span></h2>
+        <p>欧文の異体字はRecursiveから引き継いでいます。コード用の合字には0xProto方式を採用し、演算子を別の字形に描き替えずに間隔を詰めます。</p>
       </div>
       <div class="controls" role="group" aria-label="表示の切り替え">
         <button class="switch" type="button" data-feature="clig" aria-pressed="true">Ligatures</button>
@@ -54,7 +100,7 @@
         <button class="switch" type="button" data-feature="italic" aria-pressed="false">Italic</button>
       </div>
       <div class="code-window">
-        <div class="code-title">auth.ts</div>
+        <div class="code-title"><span>● &nbsp; auth.ts</span><span>TYPESCRIPT</span></div>
 <pre class="code" id="demo-code"><span class="kw">const</span> active = users
   .filter((user) <span class="op">=&gt;</span> user.score <span class="op">&gt;=</span> 10 <span class="op">&amp;&amp;</span> user.mimi <span class="op">!==</span> <span class="kw">null</span>)
   .map((user) <span class="op">=&gt;</span> user.name);
@@ -75,7 +121,7 @@
           <button class="switch small" type="button" data-feature="calt" data-target="#healing-sample" aria-pressed="true">calt</button>
         </div>
         <p class="sample xl" id="healing-sample">mimi imi</p>
-        <p class="hint">i・l・t・mの余白を文脈に合わせる。</p>
+        <p class="hint">0xProtoから移植した機能です。前後の文字に合わせてi・l・t・mの形を調整し、等幅のまま余白の偏りを抑えます。</p>
       </article>
       <article class="feature-card">
         <div class="feature-head">
@@ -96,28 +142,9 @@
       </article>
     </section>
 
-    <section class="sets" aria-labelledby="sets-title">
-      <div class="section-head">
-        <h2 id="sets-title">Stylistic sets</h2>
-        <p>ss01–ss12で、字形を切り替えられます。</p>
-      </div>
-      <div class="set-grid">
-        <figure class="set-card"><div class="set-glyphs"><span class="base">a</span><span class="ss01">a</span></div><figcaption><code>ss01</code> single-storey a</figcaption></figure>
-        <figure class="set-card"><div class="set-glyphs"><span class="base">g</span><span class="ss02">g</span></div><figcaption><code>ss02</code> single-storey g</figcaption></figure>
-        <figure class="set-card"><div class="set-glyphs"><span class="base">f</span><span class="ss03">f</span></div><figcaption><code>ss03</code> simplified f</figcaption></figure>
-        <figure class="set-card"><div class="set-glyphs"><span class="base">i</span><span class="ss04">i</span></div><figcaption><code>ss04</code> simplified i</figcaption></figure>
-        <figure class="set-card"><div class="set-glyphs"><span class="base">l</span><span class="ss05">l</span></div><figcaption><code>ss05</code> simplified l</figcaption></figure>
-        <figure class="set-card"><div class="set-glyphs"><span class="base">r</span><span class="ss06">r</span></div><figcaption><code>ss06</code> simplified r</figcaption></figure>
-        <figure class="set-card"><div class="set-glyphs"><span class="base">18L</span><span class="ss08">18L</span></div><figcaption><code>ss08</code> no-serif 1 8 L</figcaption></figure>
-        <figure class="set-card"><div class="set-glyphs"><span class="base">69</span><span class="ss09">69</span></div><figcaption><code>ss09</code> simplified 6 9</figcaption></figure>
-        <figure class="set-card"><div class="set-glyphs"><span class="base">0</span><span class="ss10">0</span></div><figcaption><code>ss10</code> dotted zero</figcaption></figure>
-        <figure class="set-card"><div class="set-glyphs"><span class="base">1</span><span class="ss11">1</span></div><figcaption><code>ss11</code> simplified one</figcaption></figure>
-        <figure class="set-card"><div class="set-glyphs"><span class="base">@</span><span class="ss12">@</span></div><figcaption><code>ss12</code> simplified at</figcaption></figure>
-      </div>
-    </section>
-
     <section class="download-band">
-      <h2>Sotiak Monoをダウンロード</h2>
+      <p class="folio">03 / FONT FILES</p>
+      <h2>Get the type<span>.</span></h2>
       <p>Light / Regular / Medium / SemiBold / Boldとイタリックの計10スタイル。Nerd Fonts対応、SIL Open Font License 1.1。</p>
       <a class="button" href="https://github.com/sotiak/mono/releases/latest">最新版をダウンロード</a>
     </section>
