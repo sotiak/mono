@@ -15,6 +15,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from common.fetch import ensure_inputs
 from common.font import (
     add_nerd_icons,
+    add_spacing_ligatures,
     add_substitution_feature,
     add_texture_healing,
     advance,
@@ -275,6 +276,11 @@ def build_face(
     cmap[0x3000] = marker if visible_space else blank
     # Recursive already uses ss20 for its slashed zero, so visible space is ss19.
     add_substitution_feature(font, "ss19", cmap[0x3000], blank if visible_space else marker)
+    # Use clig (on by default, like 0xProto's calt) for 0xProto-style code
+    # ligatures that keep the original symbol shapes and only tighten spacing.
+    # Point dlig at the same lookup so enabling it cannot bring back
+    # Recursive's redrawn code ligatures.
+    add_spacing_ligatures(font, cmap, tag="clig", exclusive=True, extra_tags=("dlig",))
     font.setGlyphOrder(list(glyf.glyphOrder))
     for name in glyf.glyphOrder:
         normalize_overlap(glyf[name])

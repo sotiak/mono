@@ -1,6 +1,6 @@
 # Sotiak Mono
 
-Sotiak Monoは、Recursive Mono Linearの欧文とNoto Sans JPの和文を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。Recursiveの`MONO=1`・`CASL=0`（Mono Linear）を固定し、Light / Regular / Medium / SemiBold / Boldの5ウェイトと、それぞれのイタリック（9°）の計10スタイルを持ちます。和文はNoto Sans JPを段ごとにウェイト調整（Regularは445）して1.06倍で組み、イタリックは9°傾けます。Recursiveの合字・stylistic sets（ss01–ss12、ss20）を継承し、Texture Healingを追加しています。可視全角スペースはss19、Nerd Fontsは共通設定に従います。JIS X 0208の漢字は収録済みで、記号`≒`のみ欠落します。
+Sotiak Monoは、Recursive Mono Linearの欧文とNoto Sans JPの和文を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。Recursiveの`MONO=1`・`CASL=0`（Mono Linear）を固定し、Light / Regular / Medium / SemiBold / Boldの5ウェイトと、それぞれのイタリック（9°）の計10スタイルを持ちます。和文はNoto Sans JPを段ごとにウェイト調整（Regularは445）して1.06倍で組み、イタリックは9°傾けます。Recursiveのstylistic sets（ss01–ss12、ss20）を継承し、0xProto方式の記号の形を保つ合字（`clig`、既定オン）とTexture Healingを追加しています。可視全角スペースはss19、Nerd Fontsは共通設定に従います。JIS X 0208の漢字は収録済みで、記号`≒`のみ欠落します。
 
 ![Sotiak Monoのウェイトとイタリック](.github/images/specimen-hero-light.png)
 

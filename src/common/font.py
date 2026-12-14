@@ -610,8 +610,13 @@ def join_arrow(placed, sequence):
         points[index] = (target, points[index][1])
 
 
-def add_spacing_ligatures(font, cmap):
-    """Add 0xProto-style ligatures that tighten spacing without redrawing symbols."""
+def add_spacing_ligatures(font, cmap, tag="ss19", exclusive=False, extra_tags=()):
+    """Add 0xProto-style ligatures that tighten spacing without redrawing symbols.
+
+    ``tag`` names the feature. With ``exclusive``, existing lookups under that
+    tag are replaced, so a donor's redrawn ligatures cannot take precedence.
+    ``extra_tags`` receives the same lookup; existing lookups there are replaced.
+    """
     if "GSUB" not in font:
         return
     glyf = font["glyf"]
@@ -673,7 +678,26 @@ def add_spacing_ligatures(font, cmap):
     lookups = font["GSUB"].table.LookupList
     lookups.Lookup.append(buildLookup([buildLigatureSubstSubtable(mapping)]))
     lookups.LookupCount = len(lookups.Lookup)
-    add_feature(font, "ss19", [lookups.LookupCount - 1])
+    index = lookups.LookupCount - 1
+
+    def attach(name, replace):
+        found = False
+        for record in font["GSUB"].table.FeatureList.FeatureRecord:
+            if record.FeatureTag != name:
+                continue
+            if replace:
+                record.Feature.LookupListIndex = [index]
+                record.Feature.LookupCount = 1
+            else:
+                record.Feature.LookupListIndex.append(index)
+                record.Feature.LookupCount = len(record.Feature.LookupListIndex)
+            found = True
+        if not found:
+            add_feature(font, name, [index])
+
+    attach(tag, exclusive)
+    for extra in extra_tags:
+        attach(extra, True)
 
 
 def extend_vertical_metrics(font):

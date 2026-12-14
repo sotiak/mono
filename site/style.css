@@ -207,7 +207,7 @@ main {
   font-family: "Sotiak Demo", ui-monospace, "SFMono-Regular", Consolas, monospace;
   font-size: clamp(.78rem, 1.8vw, .95rem);
   line-height: 1.75;
-  font-feature-settings: "calt" 1;
+  font-feature-settings: "clig" 1, "calt" 1;
   tab-size: 2;
 }
 .code.italic { font-style: italic; }

@@ -84,8 +84,8 @@ def test_family_and_cell():
             assert font["glyf"][cmap[ord("a")]].program.getBytecode()
             assert not font["glyf"][cmap[ord("日")]].program.getBytecode()
             tags = {record.FeatureTag for record in font["GSUB"].table.FeatureList.FeatureRecord}
-            # Recursive's ligatures and stylistic sets survive, plus our additions.
-            assert {"calt", "liga", "ss01", "ss19", "ss20"} <= tags
+            # Recursive's stylistic sets survive, plus our ligature additions.
+            assert {"calt", "clig", "dlig", "liga", "ss01", "ss19", "ss20"} <= tags
 
 
 def test_style_flags_and_stat():
@@ -251,6 +251,37 @@ def test_texture_healing_and_recursive_features():
         if style in UPRIGHT_STYLES:
             assert bytes(raster.getmask("a")) != bytes(raster.getmask("a", features=["ss01"]))
             assert bytes(raster.getmask("g")) != bytes(raster.getmask("g", features=["ss02"]))
+
+
+def test_spacing_ligatures_preserve_symbols():
+    for style in STYLES:
+        path = DIST / f"{FILE_PREFIX}-{style}.ttf"
+        with TTFont(path) as font:
+            records = font["GSUB"].table.FeatureList.FeatureRecord
+            clig = next(record for record in records if record.FeatureTag == "clig")
+            dlig = next(record for record in records if record.FeatureTag == "dlig")
+            assert clig.Feature.LookupCount == 1
+            assert clig.Feature.LookupListIndex == dlig.Feature.LookupListIndex
+            cmap = font.getBestCmap()
+            glyf = font["glyf"]
+            for ligature, parts in (
+                ("lig.equal_greater", ("=", ">")),
+                ("lig.hyphen_greater", ("-", ">")),
+            ):
+                expected_points = 0
+                expected_contours = 0
+                for char in parts:
+                    glyph = glyf[cmap[ord(char)]]
+                    expected_points += len(glyph.getCoordinates(glyf)[0])
+                    expected_contours += glyph.numberOfContours
+                lig = glyf[ligature]
+                assert lig.numberOfContours == expected_contours
+                assert len(lig.getCoordinates(glyf)[0]) == expected_points
+        raster = ImageFont.truetype(str(path), 40, layout_engine=ImageFont.Layout.RAQM)
+        for text in ("->", "=>", "!=", "==", "&&", "..."):
+            assert bytes(raster.getmask(text)) != bytes(raster.getmask(text, features=["-clig"])), (
+                text
+            )
 
 
 def test_visible_space_and_nerd_icons():
