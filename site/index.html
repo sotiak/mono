@@ -6,6 +6,7 @@
   <title>Sotiak Mono — 日本語対応の等幅フォント</title>
   <meta name="description" content="Sotiak Monoは、Recursive Mono Linearの欧文とNoto Sans JPの和文を組み合わせた、Nerd Fonts対応の等幅プログラミングフォントです。">
   <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -18,11 +19,11 @@
 
   <main>
     <section class="hero">
-      <p class="badge">v0.6.0 · Recursive Mono Linear × Noto Sans JP</p>
+      <p class="badge">Recursive Mono Linear × Noto Sans JP</p>
       <h1>Sotiak Mono</h1>
       <p class="lead">
-        Recursive Mono Linearの欧文とNoto Sans JPの和文を組み合わせた、
-        日本語対応の等幅プログラミングフォントです。
+        日本語と欧文を同じリズムで組める、等幅プログラミングフォント。
+        合字も字形の切り替えも、このページで試せます。
       </p>
       <p class="actions">
         <a class="button" href="https://github.com/sotiak/mono/releases/latest">最新版をダウンロード</a>
@@ -34,46 +35,98 @@
       <img src="assets/specimen-hero.png" alt="Sotiak Monoの5ウェイトとイタリックの見本" width="1500" height="492">
     </section>
 
-    <section class="facts" aria-label="仕様">
-      <div>
-        <h2>5ウェイト × イタリック</h2>
-        <p>Light 300 / Regular 400 / Medium 500 / SemiBold 600 / Bold 700。立体と9°のイタリックを合わせて10スタイル。</p>
+    <ul class="stats" aria-label="仕様">
+      <li><strong>5</strong> weights</li>
+      <li><strong>9°</strong> italic</li>
+      <li><strong>JIS X 0208</strong> kanji</li>
+      <li><strong>600</strong> unit cell</li>
+      <li><strong>Nerd Fonts</strong> ready</li>
+    </ul>
+
+    <section class="playground" aria-labelledby="playground-title">
+      <div class="section-head">
+        <h2 id="playground-title">コードで試す</h2>
+        <p>スイッチで合字・Texture Healing・イタリックを切り替えられます。</p>
       </div>
-      <div>
-        <h2>日本語をJIS X 0208まで</h2>
-        <p>Noto Sans JPから和文を取り、段ごとにウェイトを調整。JIS X 0208の漢字を収録しています（記号≒のみ欠落）。</p>
+      <div class="controls" role="group" aria-label="表示の切り替え">
+        <button class="switch" type="button" data-feature="dlig" aria-pressed="false">Ligatures</button>
+        <button class="switch" type="button" data-feature="calt" aria-pressed="true">Texture Healing</button>
+        <button class="switch" type="button" data-feature="italic" aria-pressed="false">Italic</button>
       </div>
-      <div>
-        <h2>コードのための機能</h2>
-        <p>Recursiveのstylistic sets（ss01–ss12）、Texture Healing、合字を継承。可視全角スペースはss19、Nerd Fontsにも対応。</p>
-      </div>
-      <div>
-        <h2>セル幅600</h2>
-        <p>半角600・全角1200単位。ターミナルやエディタで日本語と欧文を同じリズムで組めます。</p>
+      <div class="code-window">
+        <div class="code-title">auth.ts</div>
+<pre class="code" id="demo-code"><span class="kw">const</span> active = users
+  .filter((user) <span class="op">=&gt;</span> user.score <span class="op">&gt;=</span> 10 <span class="op">&amp;&amp;</span> user.mimi <span class="op">!==</span> <span class="kw">null</span>)
+  .map((user) <span class="op">=&gt;</span> user.name);
+
+<span class="kw">function</span> imi(mi: <span class="ty">number</span>) {
+  <span class="kw">return</span> mi * 2;
+}
+
+<span class="com">// 日本語のコメント: 値が正の要素だけを残す。</span>
+<span class="com">// 全角スペースも可視化: A　B</span></pre>
       </div>
     </section>
 
-    <section class="panel">
-      <img src="assets/specimen-code.png" alt="Sotiak Mono Regularで表示したTypeScriptのコード例" width="1500" height="404">
+    <section class="feature-grid" aria-label="注目の機能">
+      <article class="feature-card">
+        <div class="feature-head">
+          <h3>Texture Healing</h3>
+          <button class="switch small" type="button" data-feature="calt" data-target="#healing-sample" aria-pressed="true">calt</button>
+        </div>
+        <p class="sample xl" id="healing-sample">mimi imi</p>
+        <p class="hint">i・l・t・mの余白を文脈に合わせて調整します。</p>
+      </article>
+      <article class="feature-card">
+        <div class="feature-head">
+          <h3>Visible space</h3>
+          <button class="switch small" type="button" data-feature="ss19" data-target="#space-sample" aria-pressed="false">ss19</button>
+        </div>
+        <p class="sample xl" id="space-sample">A　B</p>
+        <p class="hint">U+3000を可視化。ss19で空白に戻せます。</p>
+      </article>
+      <article class="feature-card">
+        <h3>Nerd Fonts</h3>
+        <p class="sample icons" aria-label="Nerd Fontsのアイコン例">
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+        </p>
+        <p class="hint">Powerline・Devicons・Font Awesomeなどを同梱。</p>
+      </article>
     </section>
 
-    <section class="note">
-      <h2>v0.6.0での刷新</h2>
-      <p>
-        v0.6.0から、Sotiak MonoはRecursive Mono LinearとNoto Sans JPの組み合わせに生まれ変わりました。
-        Iosevkaベースだったv0.5.0以前のデザインは廃止しています。
-      </p>
-      <p>
-        同じリポジトリでは、Noto Sans MonoとNoto Sans JPを組み合わせた
-        <a href="https://github.com/sotiak/mono#natto">Natto</a> もビルドできます。
-      </p>
+    <section class="sets" aria-labelledby="sets-title">
+      <div class="section-head">
+        <h2 id="sets-title">Stylistic sets</h2>
+        <p>ss01–ss12で、字形を切り替えられます。</p>
+      </div>
+      <div class="set-grid">
+        <figure class="set-card"><div class="set-glyphs"><span class="base">a</span><span class="ss01">a</span></div><figcaption><code>ss01</code> single-storey a</figcaption></figure>
+        <figure class="set-card"><div class="set-glyphs"><span class="base">g</span><span class="ss02">g</span></div><figcaption><code>ss02</code> single-storey g</figcaption></figure>
+        <figure class="set-card"><div class="set-glyphs"><span class="base">f</span><span class="ss03">f</span></div><figcaption><code>ss03</code> simplified f</figcaption></figure>
+        <figure class="set-card"><div class="set-glyphs"><span class="base">i</span><span class="ss04">i</span></div><figcaption><code>ss04</code> simplified i</figcaption></figure>
+        <figure class="set-card"><div class="set-glyphs"><span class="base">l</span><span class="ss05">l</span></div><figcaption><code>ss05</code> simplified l</figcaption></figure>
+        <figure class="set-card"><div class="set-glyphs"><span class="base">r</span><span class="ss06">r</span></div><figcaption><code>ss06</code> simplified r</figcaption></figure>
+        <figure class="set-card"><div class="set-glyphs"><span class="base">18L</span><span class="ss08">18L</span></div><figcaption><code>ss08</code> no-serif 1 8 L</figcaption></figure>
+        <figure class="set-card"><div class="set-glyphs"><span class="base">69</span><span class="ss09">69</span></div><figcaption><code>ss09</code> simplified 6 9</figcaption></figure>
+        <figure class="set-card"><div class="set-glyphs"><span class="base">0</span><span class="ss10">0</span></div><figcaption><code>ss10</code> dotted zero</figcaption></figure>
+        <figure class="set-card"><div class="set-glyphs"><span class="base">1</span><span class="ss11">1</span></div><figcaption><code>ss11</code> simplified one</figcaption></figure>
+        <figure class="set-card"><div class="set-glyphs"><span class="base">@</span><span class="ss12">@</span></div><figcaption><code>ss12</code> simplified at</figcaption></figure>
+      </div>
+    </section>
+
+    <section class="download-band">
+      <h2>Sotiak Monoをダウンロード</h2>
+      <p>Light / Regular / Medium / SemiBold / Boldとイタリックの計10スタイル。Nerd Fonts対応、SIL Open Font License 1.1。</p>
+      <a class="button" href="https://github.com/sotiak/mono/releases/latest">最新版をダウンロード</a>
     </section>
   </main>
 
   <footer>
     <p>
-      Sotiak MonoはSIL Open Font License 1.1で配布しています。
-      <a href="https://github.com/sotiak/mono/blob/main/LICENSE">ライセンス</a> /
+      SIL Open Font License 1.1 ·
+      <a href="https://github.com/sotiak/mono/blob/main/LICENSE">ライセンス</a> ·
       <a href="https://github.com/sotiak/mono">GitHub</a>
     </p>
   </footer>
