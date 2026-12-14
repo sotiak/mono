@@ -1,12 +1,5 @@
 @font-face {
-  font-family: "SiteJP";
-  src: url("assets/SiteJP.woff2") format("woff2");
-  font-weight: 200 900;
-  font-display: swap;
-}
-
-@font-face {
-  font-family: "Sotiak Demo";
+  font-family: "Sotiak Mono";
   src: url("assets/SotiakMono-Regular.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
@@ -14,7 +7,23 @@
 }
 
 @font-face {
-  font-family: "Sotiak Demo";
+  font-family: "Sotiak Mono";
+  src: url("assets/SotiakMono-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sotiak Mono";
+  src: url("assets/SotiakMono-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Sotiak Mono";
   src: url("assets/SotiakMono-Italic.woff2") format("woff2");
   font-weight: 400;
   font-style: italic;
@@ -47,7 +56,7 @@ body {
   margin: 0;
   color: var(--ink);
   background: var(--bg);
-  font-family: "SiteJP", system-ui, -apple-system, "Segoe UI", "Hiragino Sans", sans-serif;
+  font-family: "Sotiak Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
   line-height: 1.8;
   -webkit-font-smoothing: antialiased;
 }
@@ -197,14 +206,14 @@ main {
   padding: .55rem .9rem;
   border-bottom: 1px solid #2a2e38;
   color: var(--code-dim);
-  font: 500 .78rem/1.4 "Sotiak Demo", ui-monospace, monospace;
+  font: 500 .78rem/1.4 "Sotiak Mono", ui-monospace, monospace;
 }
 .code {
   margin: 0;
   padding: 1.1rem 1.25rem 1.3rem;
   overflow-x: auto;
   color: var(--code-ink);
-  font-family: "Sotiak Demo", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-family: "Sotiak Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
   font-size: clamp(.78rem, 1.8vw, .95rem);
   line-height: 1.75;
   font-feature-settings: "clig" 1, "calt" 1;
@@ -232,7 +241,7 @@ main {
 .feature-card h3 { margin: 0 0 .4rem; font-size: 1rem; }
 .feature-card .sample { margin: .4rem 0 .3rem; }
 .sample.xl {
-  font-family: "Sotiak Demo", ui-monospace, monospace;
+  font-family: "Sotiak Mono", ui-monospace, monospace;
   font-size: clamp(1.7rem, 4vw, 2.4rem);
   line-height: 1.4;
   font-feature-settings: "calt" 1;
@@ -241,16 +250,16 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: .35rem .8rem;
-  font-family: "Sotiak Demo", ui-monospace, monospace;
+  font-family: "Sotiak Mono", ui-monospace, monospace;
   font-size: 1.7rem;
   line-height: 1.5;
 }
-.hint { margin: .2rem 0 0; color: var(--muted); font-size: .8rem; line-height: 1.6; }
+.hint { margin: .2rem 0 0; color: var(--muted); font-size: .76rem; line-height: 1.6; }
 
 .sets { margin: 2.5rem 0; }
 .set-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: .8rem;
 }
 .set-card {
@@ -266,7 +275,7 @@ main {
   justify-content: space-between;
   gap: .4rem;
   min-height: 3rem;
-  font-family: "Sotiak Demo", ui-monospace, monospace;
+  font-family: "Sotiak Mono", ui-monospace, monospace;
   font-size: 2.1rem;
   line-height: 1.2;
 }
@@ -285,7 +294,7 @@ main {
 .set-glyphs .ss10 { font-feature-settings: "ss10" 1; }
 .set-glyphs .ss11 { font-feature-settings: "ss11" 1; }
 .set-glyphs .ss12 { font-feature-settings: "ss12" 1; }
-.set-card figcaption { margin-top: .35rem; color: var(--muted); font-size: .76rem; }
+.set-card figcaption { margin-top: .35rem; color: var(--muted); font-size: .72rem; }
 .set-card code { color: var(--ink); }
 
 .download-band {
