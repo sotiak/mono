@@ -280,7 +280,9 @@ def build_face(
     # ligatures that keep the original symbol shapes and only tighten spacing.
     # Point dlig at the same lookup so enabling it cannot bring back
     # Recursive's redrawn code ligatures.
-    add_spacing_ligatures(font, cmap, tag="clig", exclusive=True, extra_tags=("dlig",))
+    add_spacing_ligatures(
+        font, cmap, tag="clig", exclusive=True, extra_tags=("dlig",), arrow_shaft=True
+    )
     font.setGlyphOrder(list(glyf.glyphOrder))
     for name in glyf.glyphOrder:
         normalize_overlap(glyf[name])

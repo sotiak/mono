@@ -593,29 +593,75 @@ def glyph_outline(font, name):
     return list(points), list(ends), bytearray(flags)
 
 
-def join_arrow(placed, sequence):
-    """Stretch the hyphen into the chevron's notch so -> and <- read as arrows."""
+def arrow_notch(placed, sequence):
+    """Return the chevron notch nearest the hyphen's centerline."""
     hyphen = 0 if sequence == "->" else 1
     chevron = 1 - hyphen
     points = placed[hyphen][0]
     center = (min(y for _, y in points) + max(y for _, y in points)) / 2
     facing_right = sequence == "->"
-    candidates = [x for x, y in placed[chevron][0] if abs(y - center) <= 70]
-    if not candidates:
+    band = [(x, y) for x, y in placed[chevron][0] if abs(y - center) <= 70]
+    if not band:
+        return None
+    nearest = min(abs(y - center) for _, y in band)
+    candidates = [x for x, y in band if abs(y - center) <= nearest + 1]
+    return min(candidates) if facing_right else max(candidates)
+
+
+def join_arrow(placed, sequence):
+    """Stretch the hyphen into the chevron's notch so -> and <- read as arrows."""
+    hyphen = 0 if sequence == "->" else 1
+    facing_right = sequence == "->"
+    notch = arrow_notch(placed, sequence)
+    if notch is None:
         return
-    notch = min(candidates) if facing_right else max(candidates)
     target = notch + 4 if facing_right else notch - 4
+    points = placed[hyphen][0]
     edge = sorted(range(len(points)), key=lambda i: points[i][0], reverse=facing_right)[:2]
     for index in edge:
         points[index] = (target, points[index][1])
 
 
-def add_spacing_ligatures(font, cmap, tag="ss19", exclusive=False, extra_tags=()):
+def extend_arrow_shaft(placed, sequence):
+    """Extend the hyphen into a thick shaft that stops short of the chevron.
+
+    Recursive's hyphen has a rounded right edge. Moving only its extreme points
+    leaves a thin spike, while adding a separate bar leaves a seam. Moving the
+    whole right corner keeps one contour and the hyphen's full stroke weight.
+    """
+    hyphen = 0 if sequence == "->" else 1
+    points = placed[hyphen][0]
+    notch = arrow_notch(placed, sequence)
+    if notch is None:
+        return
+    x0 = min(x for x, _ in points)
+    x1 = max(x for x, _ in points)
+    # About a third of the 600-unit cell, matching 0xProto's open arrow gap.
+    gap = 220
+    if sequence == "->":
+        target = notch - gap
+        threshold = x1 - 12
+        for index, (x, _) in enumerate(points):
+            if x >= threshold:
+                points[index] = (target, points[index][1])
+    else:
+        target = notch + gap
+        threshold = x0 + 12
+        for index, (x, _) in enumerate(points):
+            if x <= threshold:
+                points[index] = (target, points[index][1])
+
+
+def add_spacing_ligatures(
+    font, cmap, tag="ss19", exclusive=False, extra_tags=(), arrow_shaft=False
+):
     """Add 0xProto-style ligatures that tighten spacing without redrawing symbols.
 
     ``tag`` names the feature. With ``exclusive``, existing lookups under that
     tag are replaced, so a donor's redrawn ligatures cannot take precedence.
     ``extra_tags`` receives the same lookup; existing lookups there are replaced.
+    ``arrow_shaft`` extends the hyphen into a thick shaft instead of moving
+    only two points (which can leave a thin spike on rounded hyphens).
     """
     if "GSUB" not in font:
         return
@@ -652,7 +698,10 @@ def add_spacing_ligatures(font, cmap, tag="ss19", exclusive=False, extra_tags=()
             placed.append(([(px + shift, py) for px, py in points], ends, flags))
             x += width + gap
         if sequence in ("->", "<-"):
-            join_arrow(placed, sequence)
+            if arrow_shaft:
+                extend_arrow_shaft(placed, sequence)
+            else:
+                join_arrow(placed, sequence)
         points = []
         ends = []
         flags = []
