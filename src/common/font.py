@@ -1,9 +1,13 @@
 """Reusable TrueType helpers shared by the Sotiak and Natto builds."""
 
+import math
 import re
+import shutil
+import tempfile
 import unicodedata
 from copy import deepcopy
 from io import BytesIO
+from pathlib import Path
 
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.misc.roundTools import otRound
@@ -19,8 +23,9 @@ from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates
 from fontTools.ttLib.tables.ttProgram import Program
+from ttfautohint import run as run_ttfautohint
 
-from .paths import INPUT
+from .paths import DIST, INPUT, LICENSE, LICENSES
 
 
 def font_revision(version):
@@ -74,6 +79,72 @@ def centered(src, name, scale, shift, width):
     )
     glyph.recalcBounds(table)
     return glyph, glyph.xMin
+
+
+def fit_japanese(donor, name, scale, shift, width, slant):
+    """Center a Japanese glyph in the cell and slant it for the italic styles."""
+    glyph, lsb = centered(donor, name, scale, shift, width)
+    if slant and glyph.numberOfContours:
+        # Pivot about the vertical middle of the ink and keep the sheared
+        # outline inside the cell.
+        mid = (glyph.yMin + glyph.yMax) / 2
+        points = [(x + slant * (y - mid), y) for x, y in glyph.coordinates]
+        left = min(x for x, _ in points)
+        right = max(x for x, _ in points)
+        fit = min(1, width / max(1, right - left)) if width else 1
+        offset = min(max(0, -left * fit), width - right * fit) if width else 0
+        glyph.coordinates = GlyphCoordinates((otRound(x * fit + offset), y) for x, y in points)
+        glyph.recalcBounds(donor["glyf"])
+        lsb = glyph.xMin
+    return glyph, lsb
+
+
+def shear_latin(font, half, slant):
+    """Shear every Latin glyph for a synthetic italic face.
+
+    Composite outlines are flattened first so accents lean with their base.
+    """
+    glyf = font["glyf"]
+    metrics = font["hmtx"].metrics
+    outlines = {}
+    for name in font.getGlyphOrder():
+        glyph = glyf[name]
+        if glyph.numberOfContours == 0:
+            continue
+        points, ends, flags = glyph.getCoordinates(glyf)
+        if ends:
+            outlines[name] = (points, ends, flags)
+    margin = otRound(half * 0.01)
+    for name, (points, ends, flags) in outlines.items():
+        advance = metrics[name][0]
+        ys = [y for _, y in points]
+        middle = (min(ys) + max(ys)) / 2
+        sheared = [(x + slant * (y - middle), y) for x, y in points]
+        if advance:
+            # Center the sheared ink in the fixed advance; squeeze only the
+            # few wide glyphs that would otherwise overflow their cell.
+            xs = [x for x, _ in sheared]
+            left, right = min(xs), max(xs)
+            ink = right - left
+            fit = min(1.0, (half - 2 * margin) / ink) if ink else 1.0
+            if fit < 1:
+                centre = (left + right) / 2
+                sheared = [(centre + (x - centre) * fit, y) for x, y in sheared]
+                left = min(x for x, _ in sheared)
+                right = max(x for x, _ in sheared)
+            shift = (half - left - right) / 2
+            sheared = [(x + shift, y) for x, y in sheared]
+        glyph = make_glyph(((otRound(x), otRound(y)) for x, y in sheared), ends, flags)
+        glyph.recalcBounds(glyf)
+        glyf[name] = glyph
+        metrics[name] = (advance, glyph.xMin)
+
+
+def set_italic_metrics(font, degrees):
+    """Set the italic angle and caret slope for an italic face."""
+    font["post"].italicAngle = -degrees
+    font["hhea"].caretSlopeRise = 1000
+    font["hhea"].caretSlopeRun = otRound(1000 * math.tan(math.radians(degrees)))
 
 
 def normalize_overlap(glyph):
@@ -269,9 +340,22 @@ TEXTURE_SPACE_GIVERS = (
 )
 
 
-def add_texture_healing(font):
-    """Port 0xProto's i/l/t/m Texture Healing alternates and calt rules."""
+def add_texture_healing(font, shrink=TEXTURE_SHRINK, expand=TEXTURE_EXPAND):
+    """Port 0xProto's Texture Healing alternates and calt rules.
+
+    ``shrink`` and ``expand`` name the glyphs actually reached by shaping;
+    Recursive, for example, swaps i/l for their ``.mono`` forms in rvrn.
+    """
     glyf = font["glyf"]
+    # Some donors draw these bases as composites; flatten them so the outer
+    # bands can be nudged point by point.
+    for base in shrink + expand:
+        if glyf[base].isComposite():
+            pen = TTGlyphPen(None)
+            flatten_glyph(base, glyf, pen)
+            glyf[base] = pen.glyph()
+            glyf[base].recalcBounds(glyf)
+            font["hmtx"][base] = (font["hmtx"][base][0], glyf[base].xMin)
     alternates = []
 
     def alternate(base, suffix, grow_left=0, grow_right=0):
@@ -304,14 +388,14 @@ def add_texture_healing(font):
         font["hmtx"][name] = (font["hmtx"][base][0], glyph.xMin)
         alternates.append(name)
 
-    for base in TEXTURE_SHRINK:
+    for base in shrink:
         glyph = glyf[base]
         glyph.recalcBounds(glyf)
         amount = otRound((glyph.xMax - glyph.xMin) * TEXTURE_SHRINK_AMOUNT)
         alternate(base, ".tlh.left", grow_right=-amount)
         alternate(base, ".tlh.right", grow_left=-amount)
         alternate(base, ".tlh.both", grow_left=-amount, grow_right=-amount)
-    for base in TEXTURE_EXPAND:
+    for base in expand:
         glyph = glyf[base]
         glyph.recalcBounds(glyf)
         grow = otRound((glyph.xMax - glyph.xMin) * TEXTURE_EXPAND_AMOUNT)
@@ -329,15 +413,15 @@ def add_texture_healing(font):
     def glyph_class(names):
         return " ".join(names)
 
-    shrink_left = [f"{name}.tlh.left" for name in TEXTURE_SHRINK]
-    shrink_right = [f"{name}.tlh.right" for name in TEXTURE_SHRINK]
-    shrink_both = [f"{name}.tlh.both" for name in TEXTURE_SHRINK]
-    expand_left = [f"{name}.tlh.left" for name in TEXTURE_EXPAND]
-    expand_right = [f"{name}.tlh.right" for name in TEXTURE_EXPAND]
-    expand_both = [f"{name}.tlh.both" for name in TEXTURE_EXPAND]
+    shrink_left = [f"{name}.tlh.left" for name in shrink]
+    shrink_right = [f"{name}.tlh.right" for name in shrink]
+    shrink_both = [f"{name}.tlh.both" for name in shrink]
+    expand_left = [f"{name}.tlh.left" for name in expand]
+    expand_right = [f"{name}.tlh.right" for name in expand]
+    expand_both = [f"{name}.tlh.both" for name in expand]
     feature = f"""
-@defaults_expand = [{glyph_class(TEXTURE_EXPAND)}];
-@defaults_shrink = [{glyph_class(TEXTURE_SHRINK)}];
+@defaults_expand = [{glyph_class(expand)}];
+@defaults_shrink = [{glyph_class(shrink)}];
 @expanded_to_both = [{glyph_class(expand_both)}];
 @expanded_to_left = [{glyph_class(expand_left)}];
 @expanded_to_right = [{glyph_class(expand_right)}];
@@ -408,6 +492,7 @@ feature calt {{
 }} calt;
 """
     buffer = BytesIO()
+    extend_vertical_metrics(font)
     font.save(buffer, reorderTables=False)
     buffer.seek(0)
     temp = TTFont(buffer)
@@ -589,3 +674,71 @@ def add_spacing_ligatures(font, cmap):
     lookups.Lookup.append(buildLookup([buildLigatureSubstSubtable(mapping)]))
     lookups.LookupCount = len(lookups.Lookup)
     add_feature(font, "ss19", [lookups.LookupCount - 1])
+
+
+def extend_vertical_metrics(font):
+    """Cover glyphs added to a donor that ships a vmtx table.
+
+    OTS rejects a font when vmtx has fewer entries than maxp.numGlyphs.
+    """
+    if "vmtx" not in font:
+        return
+    vmtx = font["vmtx"]
+    ascent = font["hhea"].ascent
+    advance = font["vhea"].advanceHeightMax
+    for name in font.getGlyphOrder():
+        if name in vmtx.metrics:
+            continue
+        glyph = font["glyf"][name]
+        if glyph.numberOfContours:
+            glyph.recalcBounds(font["glyf"])
+            top = ascent - glyph.yMax
+        else:
+            top = 0
+        vmtx.metrics[name] = (advance, top)
+
+
+def hint_latin(path):
+    """Autohint the Latin glyphs, leaving the Japanese and Nerd glyphs unhinted.
+
+    Generated ligature and Texture Healing glyphs must be hinted as well;
+    otherwise they do not snap to the same blue zones as the text around them.
+    """
+    path = Path(path)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        auto_path = Path(tmp) / "auto.ttf"
+        run_ttfautohint(
+            ["--no-info", str(path), str(auto_path)],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        with (
+            TTFont(auto_path, recalcTimestamp=False) as auto,
+            TTFont(path, recalcTimestamp=False) as font,
+        ):
+            font["maxp"] = auto["maxp"]
+            font["head"].flags = auto["head"].flags | (1 << 3)
+            for tag in ("fpgm", "prep", "cvt ", "gasp"):
+                if tag in auto:
+                    font[tag] = auto[tag]
+            for name in font.getGlyphOrder():
+                if name.startswith(("jp", "nerd")):
+                    continue
+                glyph = font["glyf"][name]
+                source = auto["glyf"][name]
+                if glyph.numberOfContours > 0 and source.numberOfContours > 0:
+                    glyph.program = deepcopy(source.program)
+            hinted = Path(tmp) / "hinted.ttf"
+            font.save(hinted)
+        hinted.replace(path)
+
+
+def copy_licenses():
+    """Copy the project and third-party notices into the distribution folder."""
+    shutil.copyfile(LICENSE, DIST / LICENSE.name)
+    for path in LICENSES.iterdir():
+        if path.is_dir():
+            shutil.copytree(path, DIST / path.name, dirs_exist_ok=True)
+        else:
+            shutil.copyfile(path, DIST / path.name)

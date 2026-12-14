@@ -1,15 +1,6 @@
 # Pinned third-party inputs for the build.
 # Downloads are digest-verified; .lock identifies the input configuration.
 
-# The release tag is v34.9.1 but the asset name omits the v, so Renovate
-# cannot update this block automatically.
-[iosevka]
-version = "34.9.1"
-sha256 = "cbc7e758dc5ae49d88b77aad4997e226c8462c700c1bf86832fa7ac33b4c5077"
-url = "https://github.com/be5invis/Iosevka/releases/download/v{version}/PkgTTF-IosevkaSS03-{version}.zip"
-
-# Google Fonts is a rolling repository, so pin the commit that last changed
-# the Noto Sans JP variable font. Renovate cannot update this block automatically.
 [notojp]
 commit = "295d98a7a0c17c68f1341eaeea354e7960ea70d3"
 sha256 = "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f"
@@ -26,3 +17,10 @@ url = "https://github.com/ryanoasis/nerd-fonts/releases/download/{tag}/NerdFonts
 version = "2.007"
 sha256 = "92243cb284614c1f2589f53d8ba516a9bbca654772c1b3a032e289814906873f"
 url = "https://raw.githubusercontent.com/notofonts/noto-fonts/29a9fae5525aa7294350bb1e23d947558d29b29b/unhinted/variable-ttf/NotoSansMono-VF.ttf"
+
+# Google Fonts is a rolling repository, so pin the commit that added Recursive
+# v1.085. Renovate cannot update this block automatically.
+[recursive]
+commit = "3f9e79e3200d8a22a785491f8eca87fc0af073a8"
+sha256 = "653221ca467f4732fe6856ac493f6c409e9f56a7674abe36b2364acc89796f7c"
+url = "https://raw.githubusercontent.com/google/fonts/{commit}/ofl/recursive/Recursive%5BCASL%2CCRSV%2CMONO%2Cslnt%2Cwght%5D.ttf"

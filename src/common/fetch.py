@@ -13,25 +13,14 @@ from pathlib import Path
 
 from .paths import INPUT, SOURCES
 
-IOSEVKA_STYLES = {
-    "Regular": "Extended",
-    "Bold": "ExtendedBold",
-    "Italic": "ExtendedOblique",
-    "BoldItalic": "ExtendedBoldOblique",
-}
-IOSEVKA_ITALIC_STYLES = {
-    "Italic": "ExtendedItalic",
-    "BoldItalic": "ExtendedBoldItalic",
-}
-
 
 def _expected_files() -> set[str]:
-    files = {f"Iosevka-{style}.ttf" for style in IOSEVKA_STYLES} | {
+    files = {
         "NotoSansJP-VF.ttf",
         "NerdSymbols.ttf",
         "NotoSansMono-VF.ttf",
+        "Recursive-VF.ttf",
     }
-    files.update(f"Iosevka-{style}True.ttf" for style in IOSEVKA_ITALIC_STYLES)
     return files
 
 
@@ -85,20 +74,6 @@ def _download(url: str, dest: Path, source: Mapping[str, str]) -> None:
     _verify_digest(dest, source)
 
 
-def _fetch_iosevka(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
-    archive = tmp / "IosevkaSS03-ttf.zip"
-    _download(source["url"].format_map(source), archive, source)
-    with zipfile.ZipFile(archive) as files:
-        for style, source_style in IOSEVKA_STYLES.items():
-            (staging / f"Iosevka-{style}.ttf").write_bytes(
-                files.read(f"IosevkaSS03-{source_style}.ttf")
-            )
-        for style, source_style in IOSEVKA_ITALIC_STYLES.items():
-            (staging / f"Iosevka-{style}True.ttf").write_bytes(
-                files.read(f"IosevkaSS03-{source_style}.ttf")
-            )
-
-
 def _fetch_notojp(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
     _download(
         source["url"].format_map(source),
@@ -122,6 +97,22 @@ def _fetch_noto(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
     )
 
 
+def _fetch_recursive(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
+    _download(
+        source["url"].format_map(source),
+        staging / "Recursive-VF.ttf",
+        source,
+    )
+
+
+def _fetch_recursive(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
+    _download(
+        source["url"].format_map(source),
+        staging / "Recursive-VF.ttf",
+        source,
+    )
+
+
 def fetch_inputs(force: bool = False) -> None:
     if not force:
         try:
@@ -135,10 +126,10 @@ def fetch_inputs(force: bool = False) -> None:
         tmp = Path(tmp_name)
         staging = tmp / "inputs"
         staging.mkdir()
-        _fetch_iosevka(sources["iosevka"], tmp, staging)
         _fetch_notojp(sources["notojp"], tmp, staging)
         _fetch_nerd(sources["nerd"], tmp, staging)
         _fetch_noto(sources["noto"], tmp, staging)
+        _fetch_recursive(sources["recursive"], tmp, staging)
         (staging / ".lock").write_text(_source_digest(sources) + "\n")
         verify_inputs(staging)
         if INPUT.exists():

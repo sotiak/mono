@@ -1,0 +1,309 @@
+"""Integration tests for the Sotiak Mono faces."""
+
+import contextlib
+import math
+import tomllib
+
+import pytest
+from fontTools.misc.roundTools import otRound
+from fontTools.ttLib import TTFont
+from fontTools.varLib.instancer import instantiateVariableFont
+from PIL import ImageFont
+
+from common.paths import CONFIG, DIST, INPUT
+from sotiak.build import (
+    FAMILY,
+    FILE_PREFIX,
+    ITALIC_STYLES,
+    JAPANESE_WEIGHTS,
+    LATIN_VF,
+    STYLE_LABELS,
+    STYLES,
+    WEIGHT_NAMES,
+    fit_japanese,
+    italic_degrees,
+    japanese_config,
+    japanese_weight,
+    latin_coordinates,
+    legacy_family,
+    legacy_style,
+    project_version,
+    texture_bases,
+)
+
+CFG = tomllib.loads(CONFIG.read_text())
+GLYPHS = CFG["glyphs"]
+LATIN = "aAgG0O@WI1é"
+UPRIGHT_STYLES = [style for style in STYLES if style not in ITALIC_STYLES]
+HALF = 600
+
+
+def jis_x_0208():
+    """Return the JIS X 0208 repertoire via the EUC-JP codec."""
+    chars = set()
+    for lead in range(0xA1, 0xFF):
+        for trail in range(0xA1, 0xFF):
+            with contextlib.suppress(UnicodeDecodeError):
+                chars.add(bytes([lead, trail]).decode("euc_jp"))
+    return chars
+
+
+JIS = jis_x_0208()
+
+
+def test_style_matrix():
+    assert len(STYLES) == 10
+    assert set(STYLES.values()) == {300, 400, 500, 600, 700}
+    assert len(ITALIC_STYLES) == 5
+    assert set(JAPANESE_WEIGHTS) == set(WEIGHT_NAMES.values())
+    # Legacy family/subfamily pairs must stay unique for RIBBI style linking.
+    pairs = {(legacy_family(style), legacy_style(style)) for style in STYLES}
+    assert len(pairs) == len(STYLES)
+
+
+def test_family_and_cell():
+    assert "Plex" not in FAMILY
+    for style, nominal in STYLES.items():
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            cmap = font.getBestCmap()
+            half = font["hmtx"][cmap[32]][0]
+            assert half == HALF
+            assert font["head"].unitsPerEm == 1000
+            assert font["hmtx"][cmap[ord("日")]][0] == 2 * half
+            assert font["hmtx"][cmap[ord("ｶ")]][0] == half
+            assert font["name"].getDebugName(1) == legacy_family(style)
+            assert font["name"].getDebugName(2) == legacy_style(style)
+            assert font["name"].getDebugName(3) == f"{project_version()};{FILE_PREFIX}-{style}"
+            assert font["name"].getDebugName(4) == f"{FAMILY} {STYLE_LABELS[style]}"
+            assert font["name"].getDebugName(6) == f"{FILE_PREFIX}-{style}"
+            assert font["name"].getDebugName(16) == FAMILY
+            assert font["name"].getDebugName(17) == STYLE_LABELS[style]
+            assert font["OS/2"].usWeightClass == nominal
+            assert font["OS/2"].panose.bProportion == 9
+            assert font["head"].flags & (1 << 3)
+            assert font["glyf"][cmap[ord("a")]].program.getBytecode()
+            assert not font["glyf"][cmap[ord("日")]].program.getBytecode()
+            tags = {record.FeatureTag for record in font["GSUB"].table.FeatureList.FeatureRecord}
+            # Recursive's ligatures and stylistic sets survive, plus our additions.
+            assert {"calt", "liga", "ss01", "ss19", "ss20"} <= tags
+
+
+def test_style_flags_and_stat():
+    for style in STYLES:
+        italic = style in ITALIC_STYLES
+        bold = STYLES[style] == 700
+        regular = not bold and not italic
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            os2 = font["OS/2"]
+            head = font["head"]
+            post = font["post"]
+            assert bool(os2.fsSelection & 0x01) == italic
+            assert bool(os2.fsSelection & 0x20) == bold
+            assert bool(os2.fsSelection & 0x40) == regular
+            assert bool(head.macStyle & 1) == bold
+            assert bool(head.macStyle & 2) == italic
+            if italic:
+                assert post.italicAngle == -italic_degrees(CFG)
+                slope = math.degrees(math.atan2(font["hhea"].caretSlopeRun, 1000))
+                assert slope == pytest.approx(italic_degrees(CFG), abs=0.1)
+            else:
+                assert post.italicAngle == 0
+            stat = font["STAT"].table
+            axes = [axis.AxisTag for axis in stat.DesignAxisRecord.Axis]
+            assert axes == ["wght", "ital"]
+            for value in stat.AxisValueArray.AxisValue:
+                if axes[value.AxisIndex] == "wght":
+                    assert value.Value == STYLES[style]
+                    assert (
+                        font["name"].getDebugName(value.ValueNameID) == WEIGHT_NAMES[STYLES[style]]
+                    )
+                    assert bool(value.Flags & 0x2) == (STYLES[style] == 400)
+                else:
+                    assert value.Value == (1 if italic else 0)
+
+
+def test_underline_and_strikeout_metrics_are_uniform():
+    metrics = set()
+    for style in STYLES:
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            metrics.add(
+                (
+                    font["post"].underlinePosition,
+                    font["post"].underlineThickness,
+                    font["OS/2"].yStrikeoutPosition,
+                    font["OS/2"].yStrikeoutSize,
+                )
+            )
+    assert len(metrics) == 1
+
+
+def test_latin_outlines_match_recursive():
+    for style in STYLES:
+        with (
+            TTFont(INPUT / LATIN_VF, recalcTimestamp=False) as source,
+            TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font,
+        ):
+            donor = instantiateVariableFont(
+                source, latin_coordinates(style, italic_degrees(CFG)), inplace=False
+            )
+            cmap = font.getBestCmap()
+            donor_cmap = donor.getBestCmap()
+            for char in LATIN:
+                target = cmap[ord(char)]
+                source_name = donor_cmap[ord(char)]
+                points = font["glyf"][target].getCoordinates(font["glyf"])[0]
+                donor_points = donor["glyf"][source_name].getCoordinates(donor["glyf"])[0]
+                assert len(points) == len(donor_points), char
+                # Composite component offsets are rounded when the font is
+                # compiled, so a point can land one unit away from the donor.
+                for point, donor_point in zip(points, donor_points, strict=True):
+                    assert abs(point[0] - otRound(donor_point[0])) <= 1, char
+                    assert abs(point[1] - otRound(donor_point[1])) <= 1, char
+                assert font["hmtx"][target] == donor["hmtx"][source_name], char
+
+
+def test_japanese_weight_mapping():
+    for name in WEIGHT_NAMES.values():
+        assert japanese_weight(name) == JAPANESE_WEIGHTS[name]
+
+
+def test_japanese_matches_noto_sans_jp():
+    scale, shift = japanese_config(CFG)
+    slant = math.tan(math.radians(italic_degrees(CFG)))
+    with TTFont(INPUT / "NotoSansJP-VF.ttf", recalcTimestamp=False) as variable:
+        for style in STYLES:
+            donor = instantiateVariableFont(
+                variable, {"wght": japanese_weight(style)}, inplace=False
+            )
+            shear = slant if style in ITALIC_STYLES else 0
+            with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+                font_cmap = font.getBestCmap()
+                donor_cmap = donor.getBestCmap()
+                em = font["head"].unitsPerEm
+                src_em = donor["head"].unitsPerEm
+                for char in "日あア、。「」Ａ０":
+                    target = font_cmap[ord(char)]
+                    source = donor_cmap[ord(char)]
+                    width = font["hmtx"][target][0]
+                    expected, lsb = fit_japanese(
+                        donor, source, scale * em / src_em, shift, width, shear
+                    )
+                    expected.recalcBounds(font["glyf"])
+                    assert list(font["glyf"][target].getCoordinates(font["glyf"])[0]) == list(
+                        expected.coordinates
+                    ), char
+                    assert font["glyf"][target].endPtsOfContours == expected.endPtsOfContours, char
+                    assert font["hmtx"][target] == (width, lsb), char
+
+
+def test_italic_japanese_is_sheared():
+    scale, shift = japanese_config(CFG)
+    slant = math.tan(math.radians(italic_degrees(CFG)))
+    with TTFont(INPUT / "NotoSansJP-VF.ttf", recalcTimestamp=False) as variable:
+        for style in ITALIC_STYLES:
+            donor = instantiateVariableFont(
+                variable, {"wght": japanese_weight(style)}, inplace=False
+            )
+            with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+                font_cmap = font.getBestCmap()
+                donor_cmap = donor.getBestCmap()
+                em = font["head"].unitsPerEm
+                src_em = donor["head"].unitsPerEm
+                for char in "日あア、。「」":
+                    target = font_cmap[ord(char)]
+                    source = donor_cmap[ord(char)]
+                    width = font["hmtx"][target][0]
+                    upright, _ = fit_japanese(donor, source, scale * em / src_em, shift, width, 0)
+                    sheared, _ = fit_japanese(
+                        donor, source, scale * em / src_em, shift, width, slant
+                    )
+                    actual = list(font["glyf"][target].getCoordinates(font["glyf"])[0])
+                    assert actual == list(sheared.coordinates), char
+                    assert actual != list(upright.coordinates), char
+                    glyph = font["glyf"][target]
+                    glyph.recalcBounds(font["glyf"])
+                    assert glyph.xMin >= 0 and glyph.xMax <= width, char
+
+
+def test_texture_healing_and_recursive_features():
+    for style in STYLES:
+        path = DIST / f"{FILE_PREFIX}-{style}.ttf"
+        with TTFont(path) as font:
+            glyf = font["glyf"]
+            features = font["GSUB"].table.FeatureList.FeatureRecord
+            calt = next(record for record in features if record.FeatureTag == "calt")
+            assert calt.Feature.LookupCount > 0
+            # rvrn reaches .mono forms upright and .italic forms in italics.
+            shrink, expand = texture_bases(style)
+            for base in shrink + expand:
+                for suffix in (".tlh.left", ".tlh.right", ".tlh.both"):
+                    alternate = f"{base}{suffix}"
+                    assert alternate in glyf, alternate
+                    assert font["hmtx"][alternate][0] == font["hmtx"][base][0]
+                    assert glyf[alternate].program.getBytecode(), alternate
+        raster = ImageFont.truetype(str(path), 32, layout_engine=ImageFont.Layout.RAQM)
+        for text in ("imi", "mimi", "tm"):
+            assert bytes(raster.getmask(text)) != bytes(raster.getmask(text, features=["-calt"])), (
+                text
+            )
+            assert raster.getlength(text) == raster.getlength(text, features=["-calt"])
+        # Recursive's stylistic sets must survive in the merged font.
+        if style in UPRIGHT_STYLES:
+            assert bytes(raster.getmask("a")) != bytes(raster.getmask("a", features=["ss01"]))
+            assert bytes(raster.getmask("g")) != bytes(raster.getmask("g", features=["ss02"]))
+
+
+def test_visible_space_and_nerd_icons():
+    visible = GLYPHS.get("visible_fullwidth_space", False)
+    for style in STYLES:
+        path = DIST / f"{FILE_PREFIX}-{style}.ttf"
+        raster = ImageFont.truetype(str(path), 32, layout_engine=ImageFont.Layout.RAQM)
+        assert bool(raster.getmask("　").getbbox()) == visible
+        assert bool(raster.getmask("　", features=["-ss19"]).getbbox()) == visible
+        assert bool(raster.getmask("　", features=["ss19"]).getbbox()) != visible
+        assert raster.getlength("　") == raster.getlength("0") * 2
+        if GLYPHS.get("nerd_icons"):
+            with TTFont(path) as font:
+                cmap = font.getBestCmap()
+                nerd = [cp for cp, name in cmap.items() if name.startswith("nerd")]
+                assert nerd
+                assert font["hmtx"][cmap[nerd[0]]][0] == HALF
+
+
+def test_jis_x_0208_kanji_are_covered():
+    for style in STYLES:
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            cmap = font.getBestCmap()
+            missing = {char for char in JIS if ord(char) not in cmap}
+            # Recursive covers neither version of the JIS "approximately equal"
+            # sign, and no fallback donor is used.
+            assert missing <= {"≒"}, sorted(missing)
+            kanji = [char for char in JIS if "\u4e00" <= char <= "\u9fff"]
+            assert all(ord(char) in cmap for char in kanji)
+
+
+def test_family_vertical_metrics():
+    metrics = set()
+    for style in STYLES:
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            os2 = font["OS/2"]
+            metrics.add(
+                (
+                    font["hhea"].ascent,
+                    font["hhea"].descent,
+                    font["hhea"].lineGap,
+                    os2.sTypoAscender,
+                    os2.sTypoDescender,
+                    os2.usWinAscent,
+                    os2.usWinDescent,
+                )
+            )
+    assert len(metrics) == 1
+    ascent, descent, _, typo_ascent, typo_descent, win_ascent, win_descent = next(iter(metrics))
+    assert (ascent, descent) == (950, -250)
+    assert (typo_ascent, typo_descent) == (950, -250)
+    assert win_ascent >= 950
+    assert win_descent >= 250
+    for style in STYLES:
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            assert font["OS/2"].fsSelection & 0x80

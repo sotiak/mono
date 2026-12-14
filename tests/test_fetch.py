@@ -8,10 +8,10 @@ from common import fetch
 def test_verify_inputs_checks_lock_and_files(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    sources = {"iosevka": {"version": "1"}}
+    sources = {"notojp": {"version": "1"}}
     monkeypatch.setattr(fetch, "_sources", lambda: sources)
     expected = fetch._expected_files()
-    assert len(expected) == 9
+    assert len(expected) == 4
 
     with pytest.raises(ValueError, match="lock"):
         fetch.verify_inputs(tmp_path)
@@ -22,7 +22,7 @@ def test_verify_inputs_checks_lock_and_files(
         (tmp_path / name).touch()
     fetch.verify_inputs(tmp_path)
 
-    sources["iosevka"]["version"] = "2"
+    sources["notojp"]["version"] = "2"
     with pytest.raises(ValueError, match="lock"):
         fetch.verify_inputs(tmp_path)
 

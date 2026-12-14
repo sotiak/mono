@@ -1,12 +1,12 @@
 # Universal-profile checks Sotiak Mono intentionally does not satisfy.
 exclude_checks = [
   "base_has_width", # U+1CEB3 is a zero-width legacy-computing overlay.
-  "whitespace_ink", # U+3000 is drawn on purpose by default; ss20 inverts it.
+  "whitespace_ink", # U+3000 is drawn on purpose by default; ss19 inverts it.
 ]
 
 ["file_size"]
-# All non-Latin glyphs come from Noto Sans JP, which puts the faces above the
-# 9 MiB default. Keep the guard, but allow the full CJK coverage.
+# All non-Latin glyphs come from Noto Sans JP. Keep the guard, but allow room
+# for the CJK coverage plus the Nerd Fonts symbol set.
 WARN_SIZE = 1048576 # 1 MiB
 FAIL_SIZE = 12582912 # 12 MiB
 

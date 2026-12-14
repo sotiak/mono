@@ -19,8 +19,8 @@ def test_serialized_versions_increase():
         ("2.0.0", 2.0),
         ("32767.99.99", 32767.9999),
     ):
-        with TTFont(INPUT / "Iosevka-Regular.ttf") as font:
-            set_names(font, "Regular", "test", version)
+        with TTFont(INPUT / "Recursive-VF.ttf") as font:
+            set_names(font, "Regular", ["test"], version)
             data = BytesIO()
             font.save(data)
         data.seek(0)

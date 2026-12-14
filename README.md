@@ -1,25 +1,10 @@
 # Sotiak Mono
 
-Sotiak Monoは、Iosevkaの欧文とNoto Sans JPの和文を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。イタリックには0xProto由来のスクリプト体（ss01）を備えています。
+Sotiak Monoは、Recursive Mono Linearの欧文とNoto Sans JPの和文を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。Recursiveの`MONO=1`・`CASL=0`（Mono Linear）を固定し、Light / Regular / Medium / SemiBold / Boldの5ウェイトと、それぞれのイタリック（9°）の計10スタイルを持ちます。和文はNoto Sans JPを段ごとにウェイト調整（Regularは445）して1.06倍で組み、イタリックは9°傾けます。Recursiveの合字・stylistic sets（ss01–ss12、ss20）を継承し、Texture Healingを追加しています。可視全角スペースはss19、Nerd Fontsは共通設定に従います。JIS X 0208の漢字は収録済みで、記号`≒`のみ欠落します。
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/images/specimen-hero-dark.png">
-  <img src=".github/images/specimen-hero-light.png" alt="Sotiak Monoの見出し" width="880">
-</picture>
+![Sotiak Monoのウェイトとイタリック](.github/images/specimen-hero-light.png)
 
-## Showcase
-
-[書体見本サイト](https://sotiak.github.io/mono/) / [HTMLソース](site/index.html)。Iosevka SS03 / JetBrains Mono / Consolasとの比較、字形の設計、代表文字を掲載しています。
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/images/specimen-design-dark.png">
-  <img src=".github/images/specimen-design-light.png" alt="ftijの字形とx-height、r・j・h/nの輪郭（細い青い線は元の字形）" width="880">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/images/specimen-features-dark.png">
-  <img src=".github/images/specimen-features-light.png" alt="calt・ss01・ss19・ss20の有効・無効比較" width="880">
-</picture>
+![Sotiak Monoのコード表示](.github/images/specimen-code-light.png)
 
 ## Natto
 
@@ -53,12 +38,12 @@ fontspector --configuration natto-fontbakery.toml dist/Natto-*.ttf
 
 ### Build configuration
 
-`config.toml`でフォントビルド時のパラメータを設定できます。`[sotiak]`はSotiakのセル幅、欧文の高さ倍率、縦画のウェイト補正、`[sotiak.japanese]`はNoto Sans JPの倍率とウェイトを持ちます。`[japanese]`はNattoのNoto Sans JPの倍率・ウェイト、`[natto]`はNoto Sans Monoのウェイトとイタリックの傾きを持ちます。
+`config.toml`でフォントビルド時のパラメータを設定できます。`[sotiak]`はSotiak Monoのイタリック角度、`[sotiak.japanese]`はNoto Sans JPの倍率を持ちます。`[japanese]`はNattoのNoto Sans JPの倍率・ウェイト、`[natto]`はNoto Sans Monoのウェイトとイタリックの傾きを持ちます。
 
 ### Release publishing
 
-Sotiak Monoは`pyproject.toml`の`project.version`を繰り上げて`v*`タグを、Nattoは`config.toml`の`[natto].version`を繰り上げて`natto-v*`タグをpushします。 
+Sotiak Monoは`pyproject.toml`の`project.version`を繰り上げて`v*`タグを、Nattoは`config.toml`の`[natto].version`を繰り上げて`natto-v*`タグを、
 
 ## ライセンス
 
-SIL Open Font License 1.1。Iosevka、Noto Sans JP、Noto Sans Mono、Nerd Fonts、0xProto、JetBrains Monoの帰属表示は[assets/licenses](assets/licenses)にあります。
+SIL Open Font License 1.1。Recursive、Noto Sans JP、Noto Sans Mono、Nerd Fontsの帰属表示は[assets/licenses](assets/licenses)にあります。

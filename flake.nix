@@ -99,25 +99,6 @@
       {
         inherit formatter;
 
-        apps = {
-          capture-showcase = {
-            type = "app";
-            program = "${
-              pkgs.writeShellApplication {
-                name = "capture-showcase";
-                runtimeInputs = [
-                  pkgs.uv
-                  pkgs.chromium
-                ];
-                text = ''
-                  uv run site
-                  uv run screenshots
-                '';
-              }
-            }/bin/capture-showcase";
-          };
-        };
-
         devShells.default = pkgs.mkShell {
           packages = [
             python
@@ -125,7 +106,6 @@
             pkgs.pre-commit
             pkgs.nil
             pkgs.nixd
-            pkgs.chromium
           ]
           # ttfautohint-py has no aarch64-linux wheel; its sdist falls back to PATH.
           ++ pkgs.lib.optional (system == "aarch64-linux") pkgs.ttfautohint

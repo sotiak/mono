@@ -6,23 +6,14 @@ regular_weight = 415  # Noto Sans JPの可変軸。Noto Sans Mono Regularの画�
 bold_weight = 600  # 同Bold
 
 [sotiak]
-cell_width = 600  # 半角セル幅（UPM=1000）。全角は2倍
-lowercase_scale = 1.0  # 小文字・記号の高さ倍率
-capital_scale = 1.0  # 大文字・数字・アセンダーの高さ倍率
-latin_strength = 0  # セル縮小で細くなった欧文の縦画を戻す（フォント単位・x方向）
+italic_degrees = 9  # Recursive Italicのslant。和文もこの角度で傾ける
 
 [sotiak.japanese]
-scale = 0.98  # Noto Sans JPの字面倍率
+scale = 1.06  # Recursiveの600セルに合わせたNoto Sans JPの字面倍率
 baseline_shift = 0  # フォント単位。正の値で上へ移動
-italic_degrees = 9  # Italic・Bold Italicの日本語。0で立体
-regular_weight = 440  # Noto Sans JPの可変軸。セルに合わせて縮小したぶん太くしてSotiakのRegularと太さを合わせる
-bold_weight = 720  # 同Bold
-regular_strength = 0  # Regularの日本語だけに適用。0で元の太さ
-bold_strength = 0  # 日本語太字の画線に加える幅。0で元の太さ
-italic_strength = 0  # Italicの日本語だけに適用。0で従来の太さ
 
 [glyphs]
-visible_fullwidth_space = true  # U+3000の既定表示。ss20で反転
+visible_fullwidth_space = true  # U+3000の既定表示。反転はSotiakがss19、他はss20
 nerd_icons = true  # 私用領域のアイコンを半角1セルで追加
 
 [natto]

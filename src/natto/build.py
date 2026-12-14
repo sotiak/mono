@@ -2,10 +2,8 @@
 
 import math
 import os
-import shutil
 import tempfile
 import tomllib
-from copy import deepcopy
 from pathlib import Path
 
 from fontTools.fontBuilder import FontBuilder
@@ -14,7 +12,6 @@ from fontTools.otlLib.builder import buildStatTable
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables._g_l_y_f import Glyph, GlyphCoordinates
 from fontTools.varLib.instancer import instantiateVariableFont
-from ttfautohint import run as run_ttfautohint
 
 from common.fetch import ensure_inputs
 from common.font import (
@@ -23,15 +20,18 @@ from common.font import (
     add_substitution_feature,
     add_texture_healing,
     advance,
-    centered,
+    copy_licenses,
     decompose_nested_components,
+    fit_japanese,
     font_revision,
-    make_glyph,
+    hint_latin,
     normalize_overlap,
     refresh_composites,
+    set_italic_metrics,
+    shear_latin,
     space_marker,
 )
-from common.paths import CONFIG, DIST, INPUT, LICENSE, LICENSES
+from common.paths import CONFIG, DIST, INPUT, LICENSES
 
 FAMILY = "Natto"
 FILE_PREFIX = "Natto"
@@ -53,7 +53,7 @@ JAPANESE_VF = "NotoSansJP-VF.ttf"
 OPERATOR_AXIS_RATIO = 0.555  # of the x-height, matching 0xProto
 OPERATOR_GLYPHS = "=-+<>/\\*"
 # Noto Sans Mono's f crossbar sits at the x-height; lower it a little so the
-# glyph reads like the f in Iosevka and other programming fonts.
+# glyph reads like the f in other programming fonts.
 F_CROSSBAR_DROP = 60
 # Point indices of the crossbar in Noto Sans Mono's single-contour f.
 F_CROSSBAR_POINTS = (1, 2, 3, 4, 20, 21, 22, 23)
@@ -158,72 +158,6 @@ def japanese_donors(style, regular_weight, bold_weight):
     """Return (path, variable-weight) pairs for the Japanese glyphs."""
     weight = regular_weight if STYLES[style] == 400 else bold_weight
     return [(INPUT / JAPANESE_VF, weight)]
-
-
-def shear_latin(font, half, slant):
-    """Shear every Latin glyph for the italic styles.
-
-    Composite outlines are flattened first so accents lean with their base.
-    """
-    glyf = font["glyf"]
-    metrics = font["hmtx"].metrics
-    outlines = {}
-    for name in font.getGlyphOrder():
-        glyph = glyf[name]
-        if glyph.numberOfContours == 0:
-            continue
-        points, ends, flags = glyph.getCoordinates(glyf)
-        if ends:
-            outlines[name] = (points, ends, flags)
-    margin = otRound(half * 0.01)
-    for name, (points, ends, flags) in outlines.items():
-        advance = metrics[name][0]
-        ys = [y for _, y in points]
-        middle = (min(ys) + max(ys)) / 2
-        sheared = [(x + slant * (y - middle), y) for x, y in points]
-        if advance:
-            # Center the sheared ink in the fixed advance; squeeze only the
-            # few wide glyphs that would otherwise overflow their cell.
-            xs = [x for x, _ in sheared]
-            left, right = min(xs), max(xs)
-            ink = right - left
-            fit = min(1.0, (half - 2 * margin) / ink) if ink else 1.0
-            if fit < 1:
-                centre = (left + right) / 2
-                sheared = [(centre + (x - centre) * fit, y) for x, y in sheared]
-                left = min(x for x, _ in sheared)
-                right = max(x for x, _ in sheared)
-            shift = (half - left - right) / 2
-            sheared = [(x + shift, y) for x, y in sheared]
-        glyph = make_glyph(((otRound(x), otRound(y)) for x, y in sheared), ends, flags)
-        glyph.recalcBounds(glyf)
-        glyf[name] = glyph
-        metrics[name] = (advance, glyph.xMin)
-
-
-def fit_japanese(donor, name, scale, shift, width, slant):
-    """Center a Japanese glyph in the cell and slant it for the italic styles."""
-    glyph, lsb = centered(donor, name, scale, shift, width)
-    if slant and glyph.numberOfContours:
-        # Pivot about the vertical middle of the ink and keep the sheared
-        # outline inside the cell.
-        mid = (glyph.yMin + glyph.yMax) / 2
-        points = [(x + slant * (y - mid), y) for x, y in glyph.coordinates]
-        left = min(x for x, _ in points)
-        right = max(x for x, _ in points)
-        fit = min(1, width / max(1, right - left)) if width else 1
-        offset = min(max(0, -left * fit), width - right * fit) if width else 0
-        glyph.coordinates = GlyphCoordinates((otRound(x * fit + offset), y) for x, y in points)
-        glyph.recalcBounds(donor["glyf"])
-        lsb = glyph.xMin
-    return glyph, lsb
-
-
-def set_italic_metrics(font, degrees):
-    """Set the italic angle and caret slope for a sheared face."""
-    font["post"].italicAngle = -degrees
-    font["hhea"].caretSlopeRise = 1000
-    font["hhea"].caretSlopeRun = otRound(1000 * math.tan(math.radians(degrees)))
 
 
 def set_names(font, style, notices, release_version):
@@ -362,7 +296,7 @@ def build_face(
     add_substitution_feature(font, "ss20", cmap[0x3000], blank if visible_space else marker)
     font.setGlyphOrder(list(glyf.glyphOrder))
 
-    FontBuilder(font=font).setupCharacterMap(cmap, uvs=uvs, allowFallback=False)
+    FontBuilder(font=font).setupCharacterMap(cmap, uvs=uvs or None, allowFallback=False)
     os2 = font["OS/2"]
     os2.recalcUnicodeRanges(font)
     os2.recalcCodePageRanges(font)
@@ -398,50 +332,6 @@ def build_face(
             del font[tag]
     font["maxp"].recalc(font)
     font.save(dest)
-
-
-def hint_latin(path):
-    """Autohint the Latin glyphs, leaving the Japanese and Nerd glyphs unhinted.
-
-    Generated ligature and Texture Healing glyphs must be hinted as well;
-    otherwise they do not snap to the same blue zones as the text around them.
-    """
-    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
-        auto_path = Path(tmp) / "auto.ttf"
-        run_ttfautohint(
-            ["--no-info", str(path), str(auto_path)],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        with (
-            TTFont(auto_path, recalcTimestamp=False) as auto,
-            TTFont(path, recalcTimestamp=False) as font,
-        ):
-            font["maxp"] = auto["maxp"]
-            font["head"].flags = auto["head"].flags | (1 << 3)
-            for tag in ("fpgm", "prep", "cvt ", "gasp"):
-                if tag in auto:
-                    font[tag] = auto[tag]
-            for name in font.getGlyphOrder():
-                if name.startswith(("jp", "nerd")):
-                    continue
-                glyph = font["glyf"][name]
-                source = auto["glyf"][name]
-                if glyph.numberOfContours > 0 and source.numberOfContours > 0:
-                    glyph.program = deepcopy(source.program)
-            hinted = Path(tmp) / "hinted.ttf"
-            font.save(hinted)
-        hinted.replace(path)
-
-
-def copy_licenses():
-    shutil.copyfile(LICENSE, DIST / LICENSE.name)
-    for path in LICENSES.iterdir():
-        if path.is_dir():
-            shutil.copytree(path, DIST / path.name, dirs_exist_ok=True)
-        else:
-            shutil.copyfile(path, DIST / path.name)
 
 
 def main():
