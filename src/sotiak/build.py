@@ -276,13 +276,10 @@ def build_face(
     cmap[0x3000] = marker if visible_space else blank
     # Recursive already uses ss20 for its slashed zero, so visible space is ss19.
     add_substitution_feature(font, "ss19", cmap[0x3000], blank if visible_space else marker)
-    # Use clig (on by default, like 0xProto's calt) for 0xProto-style code
-    # ligatures that keep the original symbol shapes and only tighten spacing.
-    # Point dlig at the same lookup so enabling it cannot bring back
-    # Recursive's redrawn code ligatures.
-    add_spacing_ligatures(
-        font, cmap, tag="clig", exclusive=True, extra_tags=("dlig",), arrow_shaft=True
-    )
+    # Keep 0xProto-style code ligatures in dlig (off by default) so no code
+    # ligatures are active out of the box. Enabling dlig still points at our
+    # lookup, not Recursive's redrawn one.
+    add_spacing_ligatures(font, cmap, tag="dlig", exclusive=True, arrow_shaft=True)
     font.setGlyphOrder(list(glyf.glyphOrder))
     for name in glyf.glyphOrder:
         normalize_overlap(glyf[name])

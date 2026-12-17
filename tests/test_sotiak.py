@@ -84,7 +84,7 @@ def test_family_and_cell():
             assert not font["glyf"][cmap[ord("日")]].program.getBytecode()
             tags = {record.FeatureTag for record in font["GSUB"].table.FeatureList.FeatureRecord}
             # Recursive's stylistic sets survive, plus our ligature additions.
-            assert {"calt", "clig", "dlig", "liga", "ss01", "ss19", "ss20"} <= tags
+            assert {"calt", "dlig", "liga", "ss01", "ss19", "ss20"} <= tags
 
 
 def test_style_flags_and_stat():
@@ -257,10 +257,10 @@ def test_spacing_ligatures_preserve_symbols():
         path = DIST / f"{FILE_PREFIX}-{style}.ttf"
         with TTFont(path) as font:
             records = font["GSUB"].table.FeatureList.FeatureRecord
-            clig = next(record for record in records if record.FeatureTag == "clig")
             dlig = next(record for record in records if record.FeatureTag == "dlig")
-            assert clig.Feature.LookupCount == 1
-            assert clig.Feature.LookupListIndex == dlig.Feature.LookupListIndex
+            clig = [record for record in records if record.FeatureTag == "clig"]
+            assert all(record.Feature.LookupCount == 0 for record in clig)
+            assert dlig.Feature.LookupCount == 1
             cmap = font.getBestCmap()
             glyf = font["glyf"]
             for ligature, parts in (
@@ -278,9 +278,9 @@ def test_spacing_ligatures_preserve_symbols():
                 assert len(lig.getCoordinates(glyf)[0]) == expected_points
         raster = ImageFont.truetype(str(path), 40, layout_engine=ImageFont.Layout.RAQM)
         for text in ("->", "=>", "!=", "==", "&&", "..."):
-            assert bytes(raster.getmask(text)) != bytes(raster.getmask(text, features=["-clig"])), (
-                text
-            )
+            default = bytes(raster.getmask(text))
+            assert default == bytes(raster.getmask(text, features=["-dlig"])), text
+            assert default != bytes(raster.getmask(text, features=["dlig"])), text
 
 
 def test_visible_space_and_nerd_icons():
