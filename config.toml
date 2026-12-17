@@ -9,7 +9,7 @@ bold_weight = 600  # 同Bold
 italic_degrees = 9  # Recursive Italicのslant。和文もこの角度で傾ける
 
 [sotiak.japanese]
-scale = 1.06  # Recursiveの600セルに合わせたNoto Sans JPの字面倍率
+scale = 1.15  # M PLUS 3の字面倍率。全角セル1200に対して1150ユニットで少し小さめ
 baseline_shift = 0  # フォント単位。正の値で上へ移動
 
 [glyphs]

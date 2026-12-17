@@ -16,6 +16,7 @@ from .paths import INPUT, SOURCES
 
 def _expected_files() -> set[str]:
     files = {
+        "MPLUS3-VF.ttf",
         "NotoSansJP-VF.ttf",
         "NerdSymbols.ttf",
         "NotoSansMono-VF.ttf",
@@ -82,6 +83,14 @@ def _fetch_notojp(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
     )
 
 
+def _fetch_mplus3(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
+    _download(
+        source["url"].format_map(source),
+        staging / "MPLUS3-VF.ttf",
+        source,
+    )
+
+
 def _fetch_nerd(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
     archive = tmp / "NerdFontsSymbolsOnly.zip"
     _download(source["url"].format_map(source), archive, source)
@@ -126,6 +135,7 @@ def fetch_inputs(force: bool = False) -> None:
         tmp = Path(tmp_name)
         staging = tmp / "inputs"
         staging.mkdir()
+        _fetch_mplus3(sources["mplus3"], tmp, staging)
         _fetch_notojp(sources["notojp"], tmp, staging)
         _fetch_nerd(sources["nerd"], tmp, staging)
         _fetch_noto(sources["noto"], tmp, staging)

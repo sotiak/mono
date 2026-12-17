@@ -70,7 +70,6 @@ def test_family_and_cell():
             assert half == HALF
             assert font["head"].unitsPerEm == 1000
             assert font["hmtx"][cmap[ord("日")]][0] == 2 * half
-            assert font["hmtx"][cmap[ord("ｶ")]][0] == half
             assert font["name"].getDebugName(1) == legacy_family(style)
             assert font["name"].getDebugName(2) == legacy_style(style)
             assert font["name"].getDebugName(3) == f"{project_version()};{FILE_PREFIX}-{style}"
@@ -167,10 +166,10 @@ def test_japanese_weight_mapping():
         assert japanese_weight(name) == JAPANESE_WEIGHTS[name]
 
 
-def test_japanese_matches_noto_sans_jp():
+def test_japanese_matches_mplus3():
     scale, shift = japanese_config(CFG)
     slant = math.tan(math.radians(italic_degrees(CFG)))
-    with TTFont(INPUT / "NotoSansJP-VF.ttf", recalcTimestamp=False) as variable:
+    with TTFont(INPUT / "MPLUS3-VF.ttf", recalcTimestamp=False) as variable:
         for style in STYLES:
             donor = instantiateVariableFont(
                 variable, {"wght": japanese_weight(style)}, inplace=False
@@ -199,7 +198,7 @@ def test_japanese_matches_noto_sans_jp():
 def test_italic_japanese_is_sheared():
     scale, shift = japanese_config(CFG)
     slant = math.tan(math.radians(italic_degrees(CFG)))
-    with TTFont(INPUT / "NotoSansJP-VF.ttf", recalcTimestamp=False) as variable:
+    with TTFont(INPUT / "MPLUS3-VF.ttf", recalcTimestamp=False) as variable:
         for style in ITALIC_STYLES:
             donor = instantiateVariableFont(
                 variable, {"wght": japanese_weight(style)}, inplace=False
@@ -301,16 +300,21 @@ def test_visible_space_and_nerd_icons():
                 assert font["hmtx"][cmap[nerd[0]]][0] == HALF
 
 
-def test_jis_x_0208_kanji_are_covered():
+def test_jis_x_0208_has_the_mplus3_gaps():
+    with TTFont(INPUT / LATIN_VF, recalcTimestamp=False) as source:
+        latin_cmap = source.getBestCmap()
+    with TTFont(INPUT / "MPLUS3-VF.ttf", recalcTimestamp=False) as variable:
+        donor = instantiateVariableFont(variable, {"wght": 400}, inplace=False)
+        donor_cmap = donor.getBestCmap()
+    expected_missing = {
+        char for char in JIS if ord(char) not in latin_cmap and ord(char) not in donor_cmap
+    }
     for style in STYLES:
         with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
             cmap = font.getBestCmap()
             missing = {char for char in JIS if ord(char) not in cmap}
-            # Recursive covers neither version of the JIS "approximately equal"
-            # sign, and no fallback donor is used.
-            assert missing <= {"≒"}, sorted(missing)
-            kanji = [char for char in JIS if "\u4e00" <= char <= "\u9fff"]
-            assert all(ord(char) in cmap for char in kanji)
+            # The family follows M PLUS 3's repertoire; no fallback donor is used.
+            assert missing == expected_missing
 
 
 def test_family_vertical_metrics():

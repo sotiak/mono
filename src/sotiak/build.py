@@ -1,4 +1,4 @@
-"""Build the Sotiak Mono family from Recursive Mono Linear and Noto Sans JP."""
+"""Build the Sotiak Mono family from Recursive Mono Linear and M PLUS 3."""
 
 import math
 import os
@@ -54,15 +54,15 @@ STYLE_LABELS.update(
 )
 ITALIC_STYLES = set(STYLES) - set(WEIGHTS)
 LATIN_VF = "Recursive-VF.ttf"
-JAPANESE_VF = "NotoSansJP-VF.ttf"
-# Recursive's weight axis is much heavier at 400 than at 300. These Noto
-# weights put the Japanese stems on Recursive's stems at a 1.06 scale.
+JAPANESE_VF = "MPLUS3-VF.ttf"
+# M PLUS 3 is drawn at 1.15 so that its 1000-unit em reads just under Recursive's
+# 1200-unit fullwidth cell. These weights put its stems on Recursive's stems.
 JAPANESE_WEIGHTS = {
-    "Light": 300,
-    "Regular": 445,
-    "Medium": 525,
-    "SemiBold": 640,
-    "Bold": 745,
+    "Light": 260,
+    "Regular": 405,
+    "Medium": 455,
+    "SemiBold": 500,
+    "Bold": 600,
 }
 # Recursive's rvrn swaps i/l for their .mono forms at MONO=1, so those are
 # the glyphs Texture Healing must target.
@@ -154,7 +154,7 @@ def set_names(font, style, notices, release_version):
         "\n".join(line.rstrip() for line in path.read_text().splitlines())
         for path in (
             LICENSES / "Recursive-OFL.txt",
-            LICENSES / "NotoSansJP-OFL.txt",
+            LICENSES / "MPlus3-OFL.txt",
         )
     )
     label = STYLE_LABELS[style]

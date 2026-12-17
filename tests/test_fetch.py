@@ -11,7 +11,7 @@ def test_verify_inputs_checks_lock_and_files(
     sources = {"notojp": {"version": "1"}}
     monkeypatch.setattr(fetch, "_sources", lambda: sources)
     expected = fetch._expected_files()
-    assert len(expected) == 4
+    assert len(expected) == 5
 
     with pytest.raises(ValueError, match="lock"):
         fetch.verify_inputs(tmp_path)
@@ -34,6 +34,15 @@ def test_notojp_downloads_vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(fetch, "_download", download)
     fetch._fetch_notojp({"url": "https://example.test"}, tmp_path, tmp_path)
     assert (tmp_path / "NotoSansJP-VF.ttf").read_bytes() == b"font"
+
+
+def test_mplus3_downloads_vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def download(url: str, dest: Path, source: object) -> None:
+        dest.write_bytes(b"font")
+
+    monkeypatch.setattr(fetch, "_download", download)
+    fetch._fetch_mplus3({"url": "https://example.test"}, tmp_path, tmp_path)
+    assert (tmp_path / "MPLUS3-VF.ttf").read_bytes() == b"font"
 
 
 def test_noto_downloads_vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

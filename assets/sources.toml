@@ -6,6 +6,13 @@ commit = "295d98a7a0c17c68f1341eaeea354e7960ea70d3"
 sha256 = "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f"
 url = "https://raw.githubusercontent.com/google/fonts/{commit}/ofl/notosansjp/NotoSansJP%5Bwght%5D.ttf"
 
+# M PLUS 3 is not in Google Fonts; pin the upstream commit that ships the
+# built variable font with the shared Kanji merged.
+[mplus3]
+commit = "8fae9b9c932b5c01df9e85af56356379a4af3879"
+sha256 = "eb6581b8ba4e89291e41eb6caa97f6288a53572b153827cf0c6b42f589a1886e"
+url = "https://raw.githubusercontent.com/coz-m/MPLUS_FONTS/{commit}/fonts/MPLUS3/variable/MPLUS3%5Bwght%5D.ttf"
+
 [nerd]
 tag = "v3.3.0"
 sha256 = "2078603c1e7a2fc2fa9e625ba1c30264d5d7c39907813d89beaa373f73a3a340"

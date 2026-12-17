@@ -1,6 +1,6 @@
 # Sotiak Mono
 
-Sotiak Monoは、Recursive Mono Linearの欧文とNoto Sans JPの和文を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。Recursiveの`MONO=1`・`CASL=0`（Mono Linear）を固定し、Light / Regular / Medium / SemiBold / Boldの5ウェイトと、それぞれのイタリック（9°）の計10スタイルを持ちます。和文はNoto Sans JPを段ごとにウェイト調整（Regularは445）して1.06倍で組み、イタリックは9°傾けます。Recursiveのstylistic sets（ss01–ss12、ss20）を継承し、0xProto方式の記号の形を保つ合字（`clig`、既定オン）とTexture Healingを追加しています。可視全角スペースはss19、Nerd Fontsは共通設定に従います。JIS X 0208の漢字は収録済みで、記号`≒`のみ欠落します。
+Sotiak Monoは、Recursive Mono Linearの欧文とM PLUS 3の和文を組み合わせた、Nerd Fonts対応のプログラミング用フォントです。Recursiveの`MONO=1`・`CASL=0`（Mono Linear）を固定し、Light / Regular / Medium / SemiBold / Boldの5ウェイトと、それぞれのイタリック（9°）の計10スタイルを持ちます。和文はM PLUS 3を段ごとにウェイト調整して1.15倍で組み、イタリックは9°傾けます。Recursiveのstylistic sets（ss01–ss12、ss20）を継承し、0xProto方式の記号の形を保つ合字（`clig`、既定オン）とTexture Healingを追加しています。可視全角スペースはss19、Nerd Fontsは共通設定に従います。和文の収録はM PLUS 3に従い、JIS X 0208は6,879字中5,614字です（第2水準漢字1,124字と一部の記号・ギリシャ文字・キリル文字が欠落）。M PLUS 3は半角カナを含みません。
 
 ![Sotiak Monoのウェイトとイタリック](.github/images/specimen-hero-light.png)
 
@@ -38,7 +38,7 @@ fontspector --configuration natto-fontbakery.toml dist/Natto-*.ttf
 
 ### Build configuration
 
-`config.toml`でフォントビルド時のパラメータを設定できます。`[sotiak]`はSotiak Monoのイタリック角度、`[sotiak.japanese]`はNoto Sans JPの倍率を持ちます。`[japanese]`はNattoのNoto Sans JPの倍率・ウェイト、`[natto]`はNoto Sans Monoのウェイトとイタリックの傾きを持ちます。
+`config.toml`でフォントビルド時のパラメータを設定できます。`[sotiak]`はSotiak Monoのイタリック角度、`[sotiak.japanese]`はM PLUS 3の倍率を持ちます。`[japanese]`はNattoのNoto Sans JPの倍率・ウェイト、`[natto]`はNoto Sans Monoのウェイトとイタリックの傾きを持ちます。
 
 ### Release publishing
 
@@ -46,4 +46,4 @@ Sotiak Monoは`pyproject.toml`の`project.version`を繰り上げて`v*`タグ�
 
 ## ライセンス
 
-SIL Open Font License 1.1。Recursive、Noto Sans JP、Noto Sans Mono、Nerd Fontsの帰属表示は[assets/licenses](assets/licenses)にあります。
+SIL Open Font License 1.1。Recursive、M PLUS 3、Noto Sans JP、Noto Sans Mono、Nerd Fontsの帰属表示は[assets/licenses](assets/licenses)にあります。

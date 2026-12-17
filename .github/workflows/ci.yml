@@ -93,7 +93,7 @@ jobs:
           cd dist
           sha256sum SotiakMono-*.ttf > SHA256SUMS
           zip -r "../SotiakMono-${GITHUB_REF_NAME}.zip" \
-            SotiakMono-*.ttf SHA256SUMS LICENSE Recursive-OFL.txt NotoSansJP-OFL.txt nerd
+            SotiakMono-*.ttf SHA256SUMS LICENSE Recursive-OFL.txt MPlus3-OFL.txt nerd
 
       - name: Publish release
         env:
@@ -102,7 +102,7 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" "SotiakMono-${GITHUB_REF_NAME}.zip" \
             --title "Sotiak Mono ${GITHUB_REF_NAME}" \
-            --notes "Recursive Mono Linearの欧文とNoto Sans JPの和文を組み合わせたSotiak Mono。5ウェイト×イタリックの10スタイル、Nerd Fonts対応。" \
+            --notes "Recursive Mono Linearの欧文とM PLUS 3の和文を組み合わせたSotiak Mono。5ウェイト×イタリックの10スタイル、Nerd Fonts対応。" \
             --generate-notes --verify-tag
 
   natto-release:
