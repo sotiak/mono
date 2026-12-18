@@ -21,6 +21,9 @@ def _expected_files() -> set[str]:
         "NerdSymbols.ttf",
         "NotoSansMono-VF.ttf",
         "Recursive-VF.ttf",
+        "0xProto-Regular.ttf",
+        "0xProto-Bold.ttf",
+        "0xProto-Italic.ttf",
     }
     return files
 
@@ -114,10 +117,10 @@ def _fetch_recursive(source: Mapping[str, str], tmp: Path, staging: Path) -> Non
     )
 
 
-def _fetch_recursive(source: Mapping[str, str], tmp: Path, staging: Path) -> None:
+def _fetch_xproto(source: Mapping[str, str], tmp: Path, staging: Path, filename: str) -> None:
     _download(
         source["url"].format_map(source),
-        staging / "Recursive-VF.ttf",
+        staging / filename,
         source,
     )
 
@@ -140,6 +143,9 @@ def fetch_inputs(force: bool = False) -> None:
         _fetch_nerd(sources["nerd"], tmp, staging)
         _fetch_noto(sources["noto"], tmp, staging)
         _fetch_recursive(sources["recursive"], tmp, staging)
+        _fetch_xproto(sources["xproto"], tmp, staging, "0xProto-Regular.ttf")
+        _fetch_xproto(sources["xproto-bold"], tmp, staging, "0xProto-Bold.ttf")
+        _fetch_xproto(sources["xproto-italic"], tmp, staging, "0xProto-Italic.ttf")
         (staging / ".lock").write_text(_source_digest(sources) + "\n")
         verify_inputs(staging)
         if INPUT.exists():

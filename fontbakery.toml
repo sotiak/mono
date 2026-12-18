@@ -5,8 +5,8 @@ exclude_checks = [
 ]
 
 ["file_size"]
-# All non-Latin glyphs come from Noto Sans JP. Keep the guard, but allow room
-# for the CJK coverage plus the Nerd Fonts symbol set.
+# Non-Latin glyphs come from M PLUS 3. Keep the guard, but allow room for the
+# CJK coverage plus the Nerd Fonts symbol set.
 WARN_SIZE = 1048576 # 1 MiB
 FAIL_SIZE = 12582912 # 12 MiB
 

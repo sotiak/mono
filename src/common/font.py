@@ -13,7 +13,6 @@ from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.misc.roundTools import otRound
 from fontTools.misc.transform import Identity
 from fontTools.otlLib.builder import (
-    buildLigatureSubstSubtable,
     buildLookup,
     buildSingleSubstSubtable,
 )
@@ -315,13 +314,16 @@ def add_substitution_feature(font, tag, original, alternate):
     add_feature(font, tag, [lookups.LookupCount - 1])
 
 
-# 0xProto's Texture Healing set: i/l/t shrink, m expands.
+# Texture Healing set used here: i/l/t shrink, m expands.
 TEXTURE_SHRINK = ("i", "l", "t")
 TEXTURE_EXPAND = ("m",)
 TEXTURE_SHRINK_AMOUNT = 0.14
 TEXTURE_EXPAND_AMOUNT = 0.12
 TEXTURE_HOLD = 0.3
 TEXTURE_EDGE = 0.6
+TEXTURE_STEM_SPAN = 0.25
+TEXTURE_STEM_DRIFT = 0.05
+TEXTURE_STEM_MIN_DRIFT = 3.0
 TEXTURE_SPACE_GIVERS = (
     "period",
     "comma",
@@ -340,8 +342,117 @@ TEXTURE_SPACE_GIVERS = (
 )
 
 
+def texture_vertical_runs(points, ends, slant):
+    """Return (vertical span, point indices) for long vertical or slanted edges."""
+    height = max(y for _, y in points) - min(y for _, y in points)
+    if height <= 0:
+        return []
+    sheared_x = [x - slant * y for x, y in points]
+    runs = []
+    start = 0
+    for end in ends:
+        count = end - start + 1
+        edges = []
+        for offset in range(count):
+            first = start + offset
+            second = start + (offset + 1) % count
+            dx = sheared_x[second] - sheared_x[first]
+            dy = points[second][1] - points[first][1]
+            vertical = abs(dy) > 0 and abs(dx) <= max(
+                TEXTURE_STEM_MIN_DRIFT, abs(dy) * TEXTURE_STEM_DRIFT
+            )
+            edges.append((first, second, vertical, abs(dy)))
+
+        # Start at a non-vertical edge so a run cannot be split across the
+        # contour closure.
+        first_break = next((index for index, edge in enumerate(edges) if not edge[2]), 0)
+        order = list(range(first_break, count)) + list(range(0, first_break))
+        run = []
+
+        def collect(edges_in_run):
+            if not edges_in_run:
+                return
+            span = sum(edge[3] for edge in edges_in_run)
+            if span < TEXTURE_STEM_SPAN * height:
+                return
+            indices = set()
+            for first, second, _, _ in edges_in_run:
+                indices.add(first)
+                indices.add(second)
+            runs.append((span, indices))
+
+        for index in order:
+            edge = edges[index]
+            if edge[2]:
+                run.append(edge)
+            else:
+                collect(run)
+                run = []
+        collect(run)
+        start = end + 1
+
+    return runs
+
+
+def texture_stem_points(points, ends, slant):
+    """Return the indices of points on the two longest vertical stem edges."""
+    protected = set()
+    runs = sorted(
+        texture_vertical_runs(points, ends, slant), key=lambda item: item[0], reverse=True
+    )
+    for _, indices in runs[:2]:
+        protected.update(indices)
+    return protected
+
+
+def texture_stem_edges(points, ends, slant):
+    """Return the three vertical stem edge ranges in sheared x coordinates."""
+    y_min = min(y for _, y in points)
+    y_max = max(y for _, y in points)
+    height = y_max - y_min
+    if height <= 0:
+        raise ValueError("texture healing: empty glyph")
+    for fraction in (0.5, 0.4, 0.6, 0.3, 0.7):
+        y = y_min + height * fraction
+        intersections = []
+        start = 0
+        for end in ends:
+            count = end - start + 1
+            for offset in range(count):
+                x1, y1 = points[start + offset]
+                x2, y2 = points[start + (offset + 1) % count]
+                if (y1 <= y < y2) or (y2 <= y < y1):
+                    intersections.append(x1 + (x2 - x1) * (y - y1) / (y2 - y1))
+            start = end + 1
+        if len(intersections) == 6:
+            intersections.sort()
+            sheared = [x - slant * y for x in intersections]
+            return [(sheared[index], sheared[index + 1]) for index in range(0, 6, 2)]
+    raise ValueError("texture healing: expected three vertical stems")
+
+
+def texture_stem_warp(x, edges, shifts):
+    """Map a sheared x coordinate through three moving m stems."""
+    (_, left_inner), (middle_edge, middle_inner), (right_edge, _) = edges
+    left_shift, middle_shift, right_shift = shifts
+    if x <= left_inner:
+        return x + left_shift
+    if x < middle_edge:
+        ratio = (x - left_inner) / (middle_edge - left_inner)
+        return x + left_shift + (middle_shift - left_shift) * ratio
+    if x <= middle_inner:
+        return x + middle_shift
+    if x < right_edge:
+        ratio = (x - middle_inner) / (right_edge - middle_inner)
+        return x + middle_shift + (right_shift - middle_shift) * ratio
+    return x + right_shift
+
+
 def add_texture_healing(font, shrink=TEXTURE_SHRINK, expand=TEXTURE_EXPAND):
-    """Port 0xProto's Texture Healing alternates and calt rules.
+    """Add Texture Healing alternates and calt rules.
+
+    The design follows Monaspace's Texture Healing; the generated calt
+    lookups currently use the 0xProto-style structure.
 
     ``shrink`` and ``expand`` name the glyphs actually reached by shaping;
     Recursive, for example, swaps i/l for their ``.mono`` forms in rvrn.
@@ -358,7 +469,13 @@ def add_texture_healing(font, shrink=TEXTURE_SHRINK, expand=TEXTURE_EXPAND):
             font["hmtx"][base] = (font["hmtx"][base][0], glyf[base].xMin)
     alternates = []
 
-    def alternate(base, suffix, grow_left=0, grow_right=0):
+    def alternate(
+        base,
+        suffix,
+        grow_left=0,
+        grow_right=0,
+        protected=frozenset(),
+    ):
         source = glyf[base]
         if source.numberOfContours <= 0:
             raise ValueError(f"texture healing: {base} is not a simple glyph")
@@ -368,11 +485,11 @@ def add_texture_healing(font, shrink=TEXTURE_SHRINK, expand=TEXTURE_EXPAND):
             middle = (source.xMin + source.xMax) / 2
             half = (source.xMax - source.xMin) / 2
             moved = []
-            for x, y in points:
+            for index, (x, y) in enumerate(points):
                 side = (x - middle) / half
                 grow = grow_left if side < 0 else grow_right
                 distance = abs(side)
-                if not grow or distance <= TEXTURE_HOLD:
+                if index in protected or not grow or distance <= TEXTURE_HOLD:
                     moved.append((x, y))
                     continue
                 reach = min(1.0, (distance - TEXTURE_HOLD) / (TEXTURE_EDGE - TEXTURE_HOLD))
@@ -380,6 +497,9 @@ def add_texture_healing(font, shrink=TEXTURE_SHRINK, expand=TEXTURE_EXPAND):
                 moved.append((x - offset if side < 0 else x + offset, y))
         else:
             moved = list(points)
+        store_alternate(base, suffix, moved, ends, flags)
+
+    def store_alternate(base, suffix, moved, ends, flags):
         glyph = make_glyph(moved, ends, flags)
         glyph.recalcBounds(glyf)
         normalize_overlap(glyph)
@@ -388,21 +508,41 @@ def add_texture_healing(font, shrink=TEXTURE_SHRINK, expand=TEXTURE_EXPAND):
         font["hmtx"][name] = (font["hmtx"][base][0], glyph.xMin)
         alternates.append(name)
 
+    slant = math.tan(math.radians(-font["post"].italicAngle))
     for base in shrink:
         glyph = glyf[base]
         glyph.recalcBounds(glyf)
         amount = otRound((glyph.xMax - glyph.xMin) * TEXTURE_SHRINK_AMOUNT)
-        alternate(base, ".tlh.left", grow_right=-amount)
-        alternate(base, ".tlh.right", grow_left=-amount)
-        alternate(base, ".tlh.both", grow_left=-amount, grow_right=-amount)
+        points, ends, _ = glyph.getCoordinates(glyf)
+        protected = texture_stem_points(points, ends, slant)
+        alternate(base, ".tlh.left", grow_right=-amount, protected=protected)
+        alternate(base, ".tlh.right", grow_left=-amount, protected=protected)
+        alternate(
+            base,
+            ".tlh.both",
+            grow_left=-amount,
+            grow_right=-amount,
+            protected=protected,
+        )
     for base in expand:
         glyph = glyf[base]
         glyph.recalcBounds(glyf)
         grow = otRound((glyph.xMax - glyph.xMin) * TEXTURE_EXPAND_AMOUNT)
-        half = grow // 2
-        alternate(base, ".tlh.left", grow_left=half, grow_right=half)
-        alternate(base, ".tlh.right", grow_left=half, grow_right=half)
-        alternate(base, ".tlh.both", grow_left=grow, grow_right=grow)
+        points, ends, flags = glyph.getCoordinates(glyf)
+        edges = texture_stem_edges(points, ends, slant)
+
+        # The middle stem moves half-way when one outer stem expands, so both
+        # counters widen evenly instead of one side looking lopsided.
+        for suffix, shifts in (
+            (".tlh.left", (-grow, -grow / 2, 0)),
+            (".tlh.right", (0, grow / 2, grow)),
+            (".tlh.both", (-grow, 0, grow)),
+        ):
+            moved = []
+            for x, y in points:
+                sheared = x - slant * y
+                moved.append((otRound(texture_stem_warp(sheared, edges, shifts) + slant * y), y))
+            store_alternate(base, suffix, moved, ends, flags)
 
     order = list(font.getGlyphOrder())
     for name in alternates:
@@ -524,231 +664,6 @@ feature calt {{
         main_calt.Feature.LookupCount = len(main_calt.Feature.LookupListIndex)
 
 
-LIGATURES = (
-    "***",
-    "**",
-    "<*>",
-    "*>",
-    "<*",
-    "<|>",
-    "|||",
-    "||",
-    "|||>",
-    "||>",
-    "|>",
-    "|]",
-    "[|",
-    "<|||",
-    "<||",
-    "<|",
-    "<>",
-    "->",
-    "<-",
-    "::=",
-    "===",
-    "==",
-    "<=>",
-    "<=<",
-    ">=>",
-    "=>>",
-    "=>",
-    "=<<",
-    "<<<",
-    "<<",
-    ">>>",
-    ">>",
-    "<+>",
-    "+>",
-    "<+",
-    "!==",
-    ".=",
-    "=:=",
-    ":=",
-    ":::",
-    "::",
-    ":<:",
-    ":>:",
-    "=!=",
-    "!=",
-    "#=",
-    "%%",
-    "&&",
-    "??",
-    "<$>",
-    "<$",
-    "$>",
-    "...",
-    "..",
-    ";;",
-    "</>",
-    "/>",
-    "</",
-)
-
-
-def glyph_outline(font, name):
-    points, ends, flags = font["glyf"][name].getCoordinates(font["glyf"])
-    if not ends:
-        raise ValueError(f"ligature: {name} has no contours")
-    return list(points), list(ends), bytearray(flags)
-
-
-def arrow_notch(placed, sequence):
-    """Return the chevron notch nearest the hyphen's centerline."""
-    hyphen = 0 if sequence == "->" else 1
-    chevron = 1 - hyphen
-    points = placed[hyphen][0]
-    center = (min(y for _, y in points) + max(y for _, y in points)) / 2
-    facing_right = sequence == "->"
-    band = [(x, y) for x, y in placed[chevron][0] if abs(y - center) <= 70]
-    if not band:
-        return None
-    nearest = min(abs(y - center) for _, y in band)
-    candidates = [x for x, y in band if abs(y - center) <= nearest + 1]
-    return min(candidates) if facing_right else max(candidates)
-
-
-def join_arrow(placed, sequence):
-    """Stretch the hyphen into the chevron's notch so -> and <- read as arrows."""
-    hyphen = 0 if sequence == "->" else 1
-    facing_right = sequence == "->"
-    notch = arrow_notch(placed, sequence)
-    if notch is None:
-        return
-    target = notch + 4 if facing_right else notch - 4
-    points = placed[hyphen][0]
-    edge = sorted(range(len(points)), key=lambda i: points[i][0], reverse=facing_right)[:2]
-    for index in edge:
-        points[index] = (target, points[index][1])
-
-
-def extend_arrow_shaft(placed, sequence):
-    """Extend the hyphen into a thick shaft that stops short of the chevron.
-
-    Recursive's hyphen has a rounded right edge. Moving only its extreme points
-    leaves a thin spike, while adding a separate bar leaves a seam. Moving the
-    whole right corner keeps one contour and the hyphen's full stroke weight.
-    """
-    hyphen = 0 if sequence == "->" else 1
-    points = placed[hyphen][0]
-    notch = arrow_notch(placed, sequence)
-    if notch is None:
-        return
-    x0 = min(x for x, _ in points)
-    x1 = max(x for x, _ in points)
-    # About a third of the 600-unit cell, matching 0xProto's open arrow gap.
-    gap = 220
-    if sequence == "->":
-        target = notch - gap
-        threshold = x1 - 12
-        for index, (x, _) in enumerate(points):
-            if x >= threshold:
-                points[index] = (target, points[index][1])
-    else:
-        target = notch + gap
-        threshold = x0 + 12
-        for index, (x, _) in enumerate(points):
-            if x <= threshold:
-                points[index] = (target, points[index][1])
-
-
-def add_spacing_ligatures(
-    font, cmap, tag="ss19", exclusive=False, extra_tags=(), arrow_shaft=False
-):
-    """Add 0xProto-style ligatures that tighten spacing without redrawing symbols.
-
-    ``tag`` names the feature. With ``exclusive``, existing lookups under that
-    tag are replaced, so a donor's redrawn ligatures cannot take precedence.
-    ``extra_tags`` receives the same lookup; existing lookups there are replaced.
-    ``arrow_shaft`` extends the hyphen into a thick shaft instead of moving
-    only two points (which can leave a thin spike on rounded hyphens).
-    """
-    if "GSUB" not in font:
-        return
-    glyf = font["glyf"]
-    metrics = font["hmtx"].metrics
-    half = metrics[cmap[32]][0]
-    margin = otRound(half * 0.04)
-    mapping = {}
-    added = []
-    for sequence in LIGATURES:
-        names = [cmap[ord(char)] for char in sequence]
-        parts = []
-        for name in names:
-            points, ends, flags = glyph_outline(font, name)
-            parts.append(
-                (
-                    points,
-                    ends,
-                    flags,
-                    min(x for x, _ in points),
-                    max(x for x, _ in points),
-                )
-            )
-        widths = [xmax - xmin for _, _, _, xmin, xmax in parts]
-        gaps = [parts[index + 1][3] - parts[index][4] + half for index in range(len(parts) - 1)]
-        gap = max(0.12 * half, 0.5 * min(gaps))
-        room = len(parts) * half - 2 * margin - sum(widths)
-        gap = max(0, min(gap, room / (len(parts) - 1)))
-        left = (len(parts) * half - (sum(widths) + gap * (len(parts) - 1))) / 2
-        placed = []
-        x = left
-        for (points, ends, flags, xmin, _), width in zip(parts, widths, strict=True):
-            shift = x - xmin
-            placed.append(([(px + shift, py) for px, py in points], ends, flags))
-            x += width + gap
-        if sequence in ("->", "<-"):
-            if arrow_shaft:
-                extend_arrow_shaft(placed, sequence)
-            else:
-                join_arrow(placed, sequence)
-        points = []
-        ends = []
-        flags = []
-        count = 0
-        for part_points, part_ends, part_flags in placed:
-            points.extend((otRound(x), otRound(y)) for x, y in part_points)
-            ends.extend(count + end for end in part_ends)
-            flags.extend(part_flags)
-            count += len(part_points)
-        glyph = make_glyph(points, ends, flags)
-        glyph.recalcBounds(glyf)
-        normalize_overlap(glyph)
-        name = "lig." + "_".join(names)
-        glyf[name] = glyph
-        metrics[name] = (len(names) * half, glyph.xMin)
-        mapping[tuple(names)] = name
-        added.append(name)
-    if not mapping:
-        return
-    order = list(font.getGlyphOrder())
-    order.extend(name for name in added if name not in order)
-    font.setGlyphOrder(order)
-    lookups = font["GSUB"].table.LookupList
-    lookups.Lookup.append(buildLookup([buildLigatureSubstSubtable(mapping)]))
-    lookups.LookupCount = len(lookups.Lookup)
-    index = lookups.LookupCount - 1
-
-    def attach(name, replace):
-        found = False
-        for record in font["GSUB"].table.FeatureList.FeatureRecord:
-            if record.FeatureTag != name:
-                continue
-            if replace:
-                record.Feature.LookupListIndex = [index]
-                record.Feature.LookupCount = 1
-            else:
-                record.Feature.LookupListIndex.append(index)
-                record.Feature.LookupCount = len(record.Feature.LookupListIndex)
-            found = True
-        if not found:
-            add_feature(font, name, [index])
-
-    attach(tag, exclusive)
-    for extra in extra_tags:
-        attach(extra, True)
-
-
 def extend_vertical_metrics(font):
     """Cover glyphs added to a donor that ships a vmtx table.
 
@@ -774,7 +689,7 @@ def extend_vertical_metrics(font):
 def hint_latin(path):
     """Autohint the Latin glyphs, leaving the Japanese and Nerd glyphs unhinted.
 
-    Generated ligature and Texture Healing glyphs must be hinted as well;
+    Generated Texture Healing glyphs must be hinted as well;
     otherwise they do not snap to the same blue zones as the text around them.
     """
     path = Path(path)

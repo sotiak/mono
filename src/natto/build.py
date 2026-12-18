@@ -16,7 +16,6 @@ from fontTools.varLib.instancer import instantiateVariableFont
 from common.fetch import ensure_inputs
 from common.font import (
     add_nerd_icons,
-    add_spacing_ligatures,
     add_substitution_feature,
     add_texture_healing,
     advance,
@@ -47,9 +46,9 @@ ITALIC_STYLES = {"Italic", "BoldItalic"}
 LATIN_VF = "NotoSansMono-VF.ttf"
 # Noto Sans JP draws every non-Latin glyph.
 JAPANESE_VF = "NotoSansJP-VF.ttf"
-# 0xProto and Consolas centre their operator glyphs on one vertical axis so
-# ligatures such as -> and := line up. Noto Sans Mono keeps text-font vertical
-# positions, so the symbols used by the ligature set are re-centred first.
+# 0xProto and Consolas centre their operator glyphs on one vertical axis.
+# Noto Sans Mono keeps text-font vertical positions, so programming symbols
+# are re-centred first.
 OPERATOR_AXIS_RATIO = 0.555  # of the x-height, matching 0xProto
 OPERATOR_GLYPHS = "=-+<>/\\*"
 # Noto Sans Mono's f crossbar sits at the x-height; lower it a little so the
@@ -114,7 +113,7 @@ def italic_degrees(cfg):
 
 
 def center_operators(font, cmap):
-    """Centre the ligature operator glyphs on a shared vertical axis."""
+    """Centre the operator glyphs on a shared vertical axis."""
     glyf = font["glyf"]
     metrics = font["hmtx"].metrics
     axis = otRound(glyf[cmap[ord("x")]].yMax * OPERATOR_AXIS_RATIO)
@@ -248,7 +247,6 @@ def build_face(
     if italic:
         shear_latin(font, half, slant)
         set_italic_metrics(font, slant_degrees)
-    add_spacing_ligatures(font, cmap)
     add_texture_healing(font)
 
     for path, weight in japanese_donors(style, jp_regular_weight, jp_bold_weight):

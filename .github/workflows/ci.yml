@@ -3,7 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
-    tags: ["v*", "natto-v*"]
+    tags: ["v*", "natto-v*", "mxproto-v*"]
   pull_request:
   workflow_dispatch:
 
@@ -49,6 +49,16 @@ jobs:
             exit 1
           fi
 
+      - name: Verify mxproto tag matches version
+        if: startsWith(github.ref, 'refs/tags/mxproto-v')
+        run: |
+          version=$(nix develop --command uv run --locked python -c \
+            'from mxproto.build import version; print(version())')
+          if [ "${GITHUB_REF_NAME#mxproto-v}" != "$version" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match mxproto version ${version}"
+            exit 1
+          fi
+
       - name: Format, lint, and type check
         run: nix develop --command pre-commit run --all-files
 
@@ -56,14 +66,19 @@ jobs:
         run: |
           nix develop --command uv run --locked build
           nix develop --command uv run --locked build-natto
+          nix develop --command uv run --locked build-mxproto
 
       - name: Test
         run: nix develop --command uv run --locked pytest
 
       - name: Check fonts with fontspector
         run: |
-          nix develop --command fontspector --configuration fontbakery.toml dist/SotiakMono-*.ttf
+          # Static and variable fonts share family names by design; check them separately.
+          nix develop --command fontspector --configuration fontbakery.toml dist/SotiakMono-*[A-Za-z].ttf
+          nix develop --command fontspector --configuration fontbakery.toml \
+            'dist/SotiakMono[wght].ttf' 'dist/SotiakMono-Italic[wght].ttf'
           nix develop --command fontspector --configuration natto-fontbakery.toml dist/Natto-*.ttf
+          nix develop --command fontspector --configuration mxproto-fontbakery.toml dist/mxproto-*.ttf
 
       - name: Upload dist
         if: startsWith(github.ref, 'refs/tags/')
@@ -91,9 +106,9 @@ jobs:
       - name: Create release archive
         run: |
           cd dist
-          sha256sum SotiakMono-*.ttf > SHA256SUMS
+          sha256sum SotiakMono*.ttf > SHA256SUMS
           zip -r "../SotiakMono-${GITHUB_REF_NAME}.zip" \
-            SotiakMono-*.ttf SHA256SUMS LICENSE Recursive-OFL.txt MPlus3-OFL.txt nerd
+            SotiakMono*.ttf SHA256SUMS LICENSE Recursive-OFL.txt MPlus3-OFL.txt nerd
 
       - name: Publish release
         env:
@@ -102,7 +117,7 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" "SotiakMono-${GITHUB_REF_NAME}.zip" \
             --title "Sotiak Mono ${GITHUB_REF_NAME}" \
-            --notes "Recursive Mono Linearの欧文とM PLUS 3の和文を組み合わせたSotiak Mono。5ウェイト×イタリックの10スタイル、Nerd Fonts対応。" \
+            --notes "Recursive Mono Linearの欧文とM PLUS 3の和文を組み合わせたSotiak Mono。7ウェイト×イタリックの14スタイルと可変フォント、Nerd Fonts対応。" \
             --generate-notes --verify-tag
 
   natto-release:
@@ -136,4 +151,37 @@ jobs:
           gh release create "$GITHUB_REF_NAME" "Natto-v${version}.zip" \
             --title "Natto v${version}" \
             --notes "Noto Sans Monoの欧文とNoto Sans JPの和文を組み合わせ、イタリックは同じ角度で傾けた合成イタリックのNatto。4スタイル、Nerd Fonts対応。" \
+            --generate-notes --latest=false --verify-tag
+
+  mxproto-release:
+    if: startsWith(github.ref, 'refs/tags/mxproto-v')
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download dist
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+
+      - name: Create release archive
+        run: |
+          cd dist
+          version="${GITHUB_REF_NAME#mxproto-v}"
+          sha256sum mxproto-*.ttf > SHA256SUMS
+          zip -r "../mxproto-v${version}.zip" \
+            mxproto-*.ttf SHA256SUMS LICENSE 0xProto-OFL.txt MPlus3-OFL.txt nerd
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${GITHUB_REF_NAME#mxproto-v}"
+          gh release create "$GITHUB_REF_NAME" "mxproto-v${version}.zip" \
+            --title "mxproto v${version}" \
+            --notes "0xProtoの欧文とM PLUS 3の和文を組み合わせたmxproto。Regular / Bold / Italicの3スタイル、Nerd Fonts対応。" \
             --generate-notes --latest=false --verify-tag

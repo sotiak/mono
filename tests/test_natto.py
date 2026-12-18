@@ -34,7 +34,6 @@ GLYPHS = CFG["glyphs"]
 LATIN = "aAgG0O@WIl1"
 ITALIC_LATIN = "aAgG0O@WIl1mxH"
 UPRIGHT_STYLES = [style for style in STYLES if style not in ITALIC_STYLES]
-LIGATURE_SEQUENCES = ("->", "=>", "==", "!=", "::", "||", "&&", "<=>", "</")
 
 
 def test_family_and_cell():
@@ -58,7 +57,8 @@ def test_family_and_cell():
             assert font["glyf"][cmap[ord("a")]].program.getBytecode()
             assert not font["glyf"][cmap[ord("日")]].program.getBytecode()
             tags = {record.FeatureTag for record in font["GSUB"].table.FeatureList.FeatureRecord}
-            assert {"calt", "ss19", "ss20"} <= tags
+            assert {"calt", "ss20"} <= tags
+            assert "ss19" not in tags
             assert "ss01" not in tags
 
 
@@ -232,44 +232,164 @@ def test_texture_healing():
             assert raster.getlength(text) == raster.getlength(text, features=["-calt"])
 
 
-def test_spacing_ligatures():
+def _stem_width(font, name, y):
+    glyf = font["glyf"]
+    points, ends, _ = glyf[name].getCoordinates(glyf)
+    intersections = []
+    start = 0
+    for end in ends:
+        count = end - start + 1
+        for offset in range(count):
+            x1, y1 = points[start + offset]
+            x2, y2 = points[start + (offset + 1) % count]
+            if (y1 <= y < y2) or (y2 <= y < y1):
+                intersections.append(x1 + (x2 - x1) * (y - y1) / (y2 - y1))
+        start = end + 1
+    intersections.sort()
+    assert len(intersections) == 2, name
+    return intersections[1] - intersections[0]
+
+
+def test_texture_healing_keeps_stem_weight():
     for style in STYLES:
-        path = DIST / f"{FILE_PREFIX}-{style}.ttf"
-        with TTFont(path) as font:
-            cmap = font.getBestCmap()
-            half = font["hmtx"][cmap[32]][0]
-            table = font["GSUB"].table
-            ss19 = next(
-                record for record in table.FeatureList.FeatureRecord if record.FeatureTag == "ss19"
-            )
-            assert ss19.Feature.LookupCount == 1
-            lookup = table.LookupList.Lookup[ss19.Feature.LookupListIndex[0]]
-            assert lookup.LookupType == 4
-            for sequence in LIGATURE_SEQUENCES:
-                names = [cmap[ord(char)] for char in sequence]
-                ligatures = [
-                    lig
-                    for subtable in lookup.SubTable
-                    for lig in subtable.ligatures.get(names[0], [])
-                ]
-                ligature = next(
-                    (lig for lig in ligatures if list(lig.Component) == names[1:]), None
-                )
-                assert ligature is not None, sequence
-                assert ligature.LigGlyph == "lig." + "_".join(names)
-                assert font["hmtx"][ligature.LigGlyph][0] == half * len(sequence)
-                # Ligature glyphs are hinted like their components, so ss19
-                # does not shift text off the grid-fitted baseline.
-                assert font["glyf"][ligature.LigGlyph].program.getBytecode(), sequence
-        raster = ImageFont.truetype(path, 32, layout_engine=ImageFont.Layout.RAQM)
-        for sequence in LIGATURE_SEQUENCES:
-            default = bytes(raster.getmask(sequence))
-            assert default == bytes(raster.getmask(sequence, features=["-ss19"])), sequence
-            assert default != bytes(raster.getmask(sequence, features=["ss19"])), sequence
-            assert (
-                abs(raster.getlength(sequence, features=["ss19"]) - raster.getlength(sequence))
-                <= 0.25
-            )
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            for base in ("i", "l", "t"):
+                for y in (250, 350):
+                    expected = _stem_width(font, base, y)
+                    for suffix in (".tlh.left", ".tlh.right", ".tlh.both"):
+                        assert _stem_width(font, f"{base}{suffix}", y) == pytest.approx(
+                            expected, abs=1
+                        )
+
+
+def test_texture_healing_alternates_shift_in_expected_directions():
+    for style in STYLES:
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            glyf = font["glyf"]
+            for base in ("i", "l", "t"):
+                source = glyf[base]
+                left = glyf[f"{base}.tlh.left"]
+                right = glyf[f"{base}.tlh.right"]
+                both = glyf[f"{base}.tlh.both"]
+                for glyph in (source, left, right, both):
+                    glyph.recalcBounds(glyf)
+                assert left.xMin == source.xMin
+                assert left.xMax < source.xMax
+                assert right.xMin > source.xMin
+                assert right.xMax == source.xMax
+                assert both.xMin > source.xMin
+                assert both.xMax < source.xMax
+            source = glyf["m"]
+            left = glyf["m.tlh.left"]
+            right = glyf["m.tlh.right"]
+            both = glyf["m.tlh.both"]
+            for glyph in (source, left, right, both):
+                glyph.recalcBounds(glyf)
+            assert left.xMin < source.xMin
+            assert left.xMax == source.xMax
+            assert right.xMin == source.xMin
+            assert right.xMax > source.xMax
+            assert both.xMin < source.xMin
+            assert both.xMax > source.xMax
+
+
+def _stem_bands(font, name, y):
+    glyf = font["glyf"]
+    points, ends, _ = glyf[name].getCoordinates(glyf)
+    intersections = []
+    start = 0
+    for end in ends:
+        count = end - start + 1
+        for offset in range(count):
+            x1, y1 = points[start + offset]
+            x2, y2 = points[start + (offset + 1) % count]
+            if (y1 <= y < y2) or (y2 <= y < y1):
+                intersections.append(x1 + (x2 - x1) * (y - y1) / (y2 - y1))
+        start = end + 1
+    intersections.sort()
+    assert len(intersections) == 6, name
+    return [
+        intersections[index + 1] - intersections[index] for index in range(0, len(intersections), 2)
+    ]
+
+
+def test_texture_healing_keeps_m_stem_weight():
+    for style in STYLES:
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            for y in (250, 350):
+                expected = _stem_bands(font, "m", y)
+                for suffix in (".tlh.left", ".tlh.right", ".tlh.both"):
+                    assert _stem_bands(font, f"m{suffix}", y) == pytest.approx(expected, abs=2)
+
+
+def _stem_gaps(font, name, y):
+    glyf = font["glyf"]
+    points, ends, _ = glyf[name].getCoordinates(glyf)
+    intersections = []
+    start = 0
+    for end in ends:
+        count = end - start + 1
+        for offset in range(count):
+            x1, y1 = points[start + offset]
+            x2, y2 = points[start + (offset + 1) % count]
+            if (y1 <= y < y2) or (y2 <= y < y1):
+                intersections.append(x1 + (x2 - x1) * (y - y1) / (y2 - y1))
+        start = end + 1
+    intersections.sort()
+    assert len(intersections) == 6, name
+    return [
+        intersections[2] - intersections[1],
+        intersections[4] - intersections[3],
+    ]
+
+
+def test_texture_healing_keeps_m_counters_balanced():
+    for style in STYLES:
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            for y in (250, 350):
+                for suffix in (".tlh.left", ".tlh.right", ".tlh.both"):
+                    gaps = _stem_gaps(font, f"m{suffix}", y)
+                    assert gaps[0] == pytest.approx(gaps[1], abs=2), (style, suffix)
+
+
+def _m_stem_centers(font, name, y):
+    glyf = font["glyf"]
+    points, ends, _ = glyf[name].getCoordinates(glyf)
+    intersections = []
+    start = 0
+    for end in ends:
+        count = end - start + 1
+        for offset in range(count):
+            x1, y1 = points[start + offset]
+            x2, y2 = points[start + (offset + 1) % count]
+            if (y1 <= y < y2) or (y2 <= y < y1):
+                intersections.append(x1 + (x2 - x1) * (y - y1) / (y2 - y1))
+        start = end + 1
+    intersections.sort()
+    assert len(intersections) == 6, name
+    return [(intersections[index] + intersections[index + 1]) / 2 for index in (0, 2, 4)]
+
+
+def test_texture_healing_m_stem_shifts_match_0xproto():
+    for style in STYLES:
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            for y in (250, 350):
+                base_centers = _m_stem_centers(font, "m", y)
+                for suffix, factors in (
+                    (".tlh.left", (-1, -0.5, 0)),
+                    (".tlh.right", (0, 0.5, 1)),
+                    (".tlh.both", (-1, 0, 1)),
+                ):
+                    centers = _m_stem_centers(font, f"m{suffix}", y)
+                    shifts = [
+                        center - original
+                        for center, original in zip(centers, base_centers, strict=True)
+                    ]
+                    grow = max(abs(shifts[0]), abs(shifts[2]))
+                    assert shifts == pytest.approx([factor * grow for factor in factors], abs=2), (
+                        style,
+                        suffix,
+                    )
 
 
 def _ink_rows(raster, text, features, columns):
@@ -283,14 +403,10 @@ def _ink_rows(raster, text, features, columns):
     return (min(rows), max(rows)) if rows else None
 
 
-def test_generated_glyphs_snap_like_text():
+def test_generated_texture_healing_glyphs_snap_like_text():
     for style in STYLES:
         raster = ImageFont.truetype(
             DIST / f"{FILE_PREFIX}-{style}.ttf", 12, layout_engine=ImageFont.Layout.RAQM
-        )
-        # The ligature and the two separate "=" glyphs must share the same rows.
-        assert _ink_rows(raster, "x==", ["-ss19"], (1, 3)) == _ink_rows(
-            raster, "x==", ["ss19"], (1, 3)
         )
         # Texture Healing alternates must stay on the same rows as the bases.
         assert _ink_rows(raster, "xix", [], (1, 2)) == _ink_rows(raster, "xix", ["-calt"], (1, 2))

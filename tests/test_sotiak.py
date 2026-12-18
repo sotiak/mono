@@ -52,9 +52,9 @@ JIS = jis_x_0208()
 
 
 def test_style_matrix():
-    assert len(STYLES) == 10
-    assert set(STYLES.values()) == {300, 400, 500, 600, 700}
-    assert len(ITALIC_STYLES) == 5
+    assert len(STYLES) == 14
+    assert set(STYLES.values()) == {300, 400, 500, 600, 700, 800, 900}
+    assert len(ITALIC_STYLES) == 7
     assert set(JAPANESE_WEIGHTS) == set(WEIGHT_NAMES.values())
     # Legacy family/subfamily pairs must stay unique for RIBBI style linking.
     pairs = {(legacy_family(style), legacy_style(style)) for style in STYLES}
@@ -83,7 +83,7 @@ def test_family_and_cell():
             assert font["glyf"][cmap[ord("a")]].program.getBytecode()
             assert not font["glyf"][cmap[ord("日")]].program.getBytecode()
             tags = {record.FeatureTag for record in font["GSUB"].table.FeatureList.FeatureRecord}
-            # Recursive's stylistic sets survive, plus our ligature additions.
+            # Recursive's stylistic sets and ligatures survive.
             assert {"calt", "dlig", "liga", "ss01", "ss19", "ss20"} <= tags
 
 
@@ -252,32 +252,184 @@ def test_texture_healing_and_recursive_features():
             assert bytes(raster.getmask("g")) != bytes(raster.getmask("g", features=["ss02"]))
 
 
-def test_spacing_ligatures_preserve_symbols():
+def _stem_width(font, name, y):
+    glyf = font["glyf"]
+    points, ends, _ = glyf[name].getCoordinates(glyf)
+    intersections = []
+    start = 0
+    for end in ends:
+        count = end - start + 1
+        for offset in range(count):
+            x1, y1 = points[start + offset]
+            x2, y2 = points[start + (offset + 1) % count]
+            if (y1 <= y < y2) or (y2 <= y < y1):
+                intersections.append(x1 + (x2 - x1) * (y - y1) / (y2 - y1))
+        start = end + 1
+    intersections.sort()
+    assert len(intersections) == 2, name
+    return intersections[1] - intersections[0]
+
+
+def test_texture_healing_keeps_stem_weight():
+    for style in STYLES:
+        bases = (
+            ("i.italic", "l.italic", "t") if style in ITALIC_STYLES else ("i.mono", "l.mono", "t")
+        )
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            for base in bases:
+                for y in (250, 350):
+                    expected = _stem_width(font, base, y)
+                    for suffix in (".tlh.left", ".tlh.right", ".tlh.both"):
+                        assert _stem_width(font, f"{base}{suffix}", y) == pytest.approx(
+                            expected, abs=1
+                        )
+
+
+def test_texture_healing_alternates_shift_in_expected_directions():
+    for style in STYLES:
+        italic = style in ITALIC_STYLES
+        shrink = ("i.italic", "l.italic", "t") if italic else ("i.mono", "l.mono", "t")
+        expand = "m.italic" if italic else "m"
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            glyf = font["glyf"]
+            for base in shrink:
+                source = glyf[base]
+                left = glyf[f"{base}.tlh.left"]
+                right = glyf[f"{base}.tlh.right"]
+                both = glyf[f"{base}.tlh.both"]
+                for glyph in (source, left, right, both):
+                    glyph.recalcBounds(glyf)
+                assert left.xMin == source.xMin
+                assert left.xMax < source.xMax
+                assert right.xMin > source.xMin
+                assert right.xMax == source.xMax
+                assert both.xMin > source.xMin
+                assert both.xMax < source.xMax
+            source = glyf[expand]
+            left = glyf[f"{expand}.tlh.left"]
+            right = glyf[f"{expand}.tlh.right"]
+            both = glyf[f"{expand}.tlh.both"]
+            for glyph in (source, left, right, both):
+                glyph.recalcBounds(glyf)
+            assert left.xMin < source.xMin
+            assert left.xMax == source.xMax
+            assert right.xMin == source.xMin
+            assert right.xMax > source.xMax
+            assert both.xMin < source.xMin
+            assert both.xMax > source.xMax
+
+
+def _stem_bands(font, name, y):
+    glyf = font["glyf"]
+    points, ends, _ = glyf[name].getCoordinates(glyf)
+    intersections = []
+    start = 0
+    for end in ends:
+        count = end - start + 1
+        for offset in range(count):
+            x1, y1 = points[start + offset]
+            x2, y2 = points[start + (offset + 1) % count]
+            if (y1 <= y < y2) or (y2 <= y < y1):
+                intersections.append(x1 + (x2 - x1) * (y - y1) / (y2 - y1))
+        start = end + 1
+    intersections.sort()
+    assert len(intersections) == 6, name
+    return [
+        intersections[index + 1] - intersections[index] for index in range(0, len(intersections), 2)
+    ]
+
+
+def test_texture_healing_keeps_m_stem_weight():
+    for style in STYLES:
+        base = "m.italic" if style in ITALIC_STYLES else "m"
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            for y in (250, 350):
+                expected = _stem_bands(font, base, y)
+                for suffix in (".tlh.left", ".tlh.right", ".tlh.both"):
+                    assert _stem_bands(font, f"{base}{suffix}", y) == pytest.approx(expected, abs=1)
+
+
+def _stem_gaps(font, name, y):
+    glyf = font["glyf"]
+    points, ends, _ = glyf[name].getCoordinates(glyf)
+    intersections = []
+    start = 0
+    for end in ends:
+        count = end - start + 1
+        for offset in range(count):
+            x1, y1 = points[start + offset]
+            x2, y2 = points[start + (offset + 1) % count]
+            if (y1 <= y < y2) or (y2 <= y < y1):
+                intersections.append(x1 + (x2 - x1) * (y - y1) / (y2 - y1))
+        start = end + 1
+    intersections.sort()
+    assert len(intersections) == 6, name
+    return [
+        intersections[2] - intersections[1],
+        intersections[4] - intersections[3],
+    ]
+
+
+def test_texture_healing_keeps_m_counters_balanced():
+    for style in STYLES:
+        base = "m.italic" if style in ITALIC_STYLES else "m"
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            for y in (250, 350):
+                for suffix in (".tlh.left", ".tlh.right", ".tlh.both"):
+                    gaps = _stem_gaps(font, f"{base}{suffix}", y)
+                    assert gaps[0] == pytest.approx(gaps[1], abs=2), (style, suffix)
+
+
+def _m_stem_centers(font, name, y):
+    glyf = font["glyf"]
+    points, ends, _ = glyf[name].getCoordinates(glyf)
+    intersections = []
+    start = 0
+    for end in ends:
+        count = end - start + 1
+        for offset in range(count):
+            x1, y1 = points[start + offset]
+            x2, y2 = points[start + (offset + 1) % count]
+            if (y1 <= y < y2) or (y2 <= y < y1):
+                intersections.append(x1 + (x2 - x1) * (y - y1) / (y2 - y1))
+        start = end + 1
+    intersections.sort()
+    assert len(intersections) == 6, name
+    return [(intersections[index] + intersections[index + 1]) / 2 for index in (0, 2, 4)]
+
+
+def test_texture_healing_m_stem_shifts_match_0xproto():
+    for style in STYLES:
+        base = "m.italic" if style in ITALIC_STYLES else "m"
+        with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
+            for y in (250, 350):
+                base_centers = _m_stem_centers(font, base, y)
+                for suffix, factors in (
+                    (".tlh.left", (-1, -0.5, 0)),
+                    (".tlh.right", (0, 0.5, 1)),
+                    (".tlh.both", (-1, 0, 1)),
+                ):
+                    centers = _m_stem_centers(font, f"{base}{suffix}", y)
+                    shifts = [
+                        center - original
+                        for center, original in zip(centers, base_centers, strict=True)
+                    ]
+                    grow = max(abs(shifts[0]), abs(shifts[2]))
+                    assert shifts == pytest.approx([factor * grow for factor in factors], abs=2), (
+                        style,
+                        suffix,
+                    )
+
+
+def test_recursive_dlig_is_preserved_and_off_by_default():
     for style in STYLES:
         path = DIST / f"{FILE_PREFIX}-{style}.ttf"
         with TTFont(path) as font:
             records = font["GSUB"].table.FeatureList.FeatureRecord
             dlig = next(record for record in records if record.FeatureTag == "dlig")
-            clig = [record for record in records if record.FeatureTag == "clig"]
-            assert all(record.Feature.LookupCount == 0 for record in clig)
-            assert dlig.Feature.LookupCount == 1
-            cmap = font.getBestCmap()
-            glyf = font["glyf"]
-            for ligature, parts in (
-                ("lig.equal_greater", ("=", ">")),
-                ("lig.hyphen_greater", ("-", ">")),
-            ):
-                expected_points = 0
-                expected_contours = 0
-                for char in parts:
-                    glyph = glyf[cmap[ord(char)]]
-                    expected_points += len(glyph.getCoordinates(glyf)[0])
-                    expected_contours += glyph.numberOfContours
-                lig = glyf[ligature]
-                assert lig.numberOfContours == expected_contours
-                assert len(lig.getCoordinates(glyf)[0]) == expected_points
+            assert dlig.Feature.LookupCount > 0
         raster = ImageFont.truetype(str(path), 40, layout_engine=ImageFont.Layout.RAQM)
-        for text in ("->", "=>", "!=", "==", "&&", "..."):
+        for text in ("->", "<-", "=>", "==", "!=", "&&", "::", "||", "<=>"):
             default = bytes(raster.getmask(text))
             assert default == bytes(raster.getmask(text, features=["-dlig"])), text
             assert default != bytes(raster.getmask(text, features=["dlig"])), text

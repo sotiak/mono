@@ -9,15 +9,25 @@ bold_weight = 600  # 同Bold
 italic_degrees = 9  # Recursive Italicのslant。和文もこの角度で傾ける
 
 [sotiak.japanese]
-scale = 1.15  # M PLUS 3の字面倍率。全角セル1200に対して1150ユニットで少し小さめ
+scale = 1.12  # M PLUS 3の字面倍率。全角セル1200に対して1120ユニットで少し小さめ
 baseline_shift = 0  # フォント単位。正の値で上へ移動
 
 [glyphs]
 visible_fullwidth_space = true  # U+3000の既定表示。反転はSotiakがss19、他はss20
 nerd_icons = true  # 私用領域のアイコンを半角1セルで追加
 
+[mxproto]
+version = "0.1.0"
+italic_degrees = 9  # 0xProto Italicのslant。和文もこの角度で傾ける
+
+[mxproto.japanese]
+scale = 1.16  # M PLUS 3の字面倍率。0xProtoの全角セル1240に対して1160ユニット
+baseline_shift = 0
+regular_weight = 420  # M PLUS 3の可変軸。0xProto Regularの画線に合わせる
+bold_weight = 560  # 同Bold
+
 [natto]
-version = "0.3.0"
+version = "0.4.0"
 italic_degrees = 10  # Italic・Bold Italicで欧文と和文を傾ける角度。0で立体
 regular_weight = 385  # Noto Sans Monoの可変軸。和文の画線に合わせる
 bold_weight = 585  # 同Bold。素の700は和文より重い

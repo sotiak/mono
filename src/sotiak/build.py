@@ -6,16 +6,17 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from fontTools.designspaceLib import AxisDescriptor, DesignSpaceDocument, SourceDescriptor
 from fontTools.fontBuilder import FontBuilder
 from fontTools.otlLib.builder import buildStatTable
 from fontTools.ttLib import TTFont, newTable
 from fontTools.ttLib.tables._g_l_y_f import Glyph
+from fontTools.varLib import build as varLib_build
 from fontTools.varLib.instancer import instantiateVariableFont
 
 from common.fetch import ensure_inputs
 from common.font import (
     add_nerd_icons,
-    add_spacing_ligatures,
     add_substitution_feature,
     add_texture_healing,
     advance,
@@ -38,6 +39,8 @@ WEIGHTS = {
     "Medium": 500,
     "SemiBold": 600,
     "Bold": 700,
+    "ExtraBold": 800,
+    "Black": 900,
 }
 WEIGHT_NAMES = {weight: name for name, weight in WEIGHTS.items()}
 STYLES = dict(WEIGHTS)
@@ -53,9 +56,13 @@ STYLE_LABELS.update(
     for name in WEIGHTS
 )
 ITALIC_STYLES = set(STYLES) - set(WEIGHTS)
+VARIABLE_FILES = {
+    False: f"{FILE_PREFIX}[wght].ttf",
+    True: f"{FILE_PREFIX}-Italic[wght].ttf",
+}
 LATIN_VF = "Recursive-VF.ttf"
 JAPANESE_VF = "MPLUS3-VF.ttf"
-# M PLUS 3 is drawn at 1.15 so that its 1000-unit em reads just under Recursive's
+# M PLUS 3 is drawn at 1.12 so that its 1000-unit em reads just under Recursive's
 # 1200-unit fullwidth cell. These weights put its stems on Recursive's stems.
 JAPANESE_WEIGHTS = {
     "Light": 260,
@@ -63,6 +70,8 @@ JAPANESE_WEIGHTS = {
     "Medium": 455,
     "SemiBold": 500,
     "Bold": 600,
+    "ExtraBold": 700,
+    "Black": 800,
 }
 # Recursive's rvrn swaps i/l for their .mono forms at MONO=1, so those are
 # the glyphs Texture Healing must target.
@@ -126,6 +135,13 @@ def japanese_weight(style):
     return JAPANESE_WEIGHTS[WEIGHT_NAMES[STYLES[style]]]
 
 
+def style_for_weight(weight_name, italic):
+    """Return the static style key for a weight name in a roman or italic family."""
+    if not italic:
+        return weight_name
+    return "Italic" if weight_name == "Regular" else f"{weight_name}Italic"
+
+
 def texture_bases(style):
     """Return the glyphs rvrn actually reaches in this style."""
     if style in ITALIC_STYLES:
@@ -147,16 +163,20 @@ def legacy_style(style):
     return "Bold" if STYLES[style] == 700 else "Regular"
 
 
-def set_names(font, style, notices, release_version):
-    names = newTable("name")
-    names.names = []
-    terms = "\n\n".join(
+def license_terms():
+    """Return the embedded OFL notices for Recursive and M PLUS 3."""
+    return "\n\n".join(
         "\n".join(line.rstrip() for line in path.read_text().splitlines())
         for path in (
             LICENSES / "Recursive-OFL.txt",
             LICENSES / "MPlus3-OFL.txt",
         )
     )
+
+
+def set_names(font, style, notices, release_version):
+    names = newTable("name")
+    names.names = []
     label = STYLE_LABELS[style]
     values = {
         0: "\n".join(notices),
@@ -166,10 +186,34 @@ def set_names(font, style, notices, release_version):
         4: f"{FAMILY} {label}",
         5: f"Version {font_revision(release_version):.4f}",
         6: f"{FILE_PREFIX}-{style}",
-        13: terms,
+        13: license_terms(),
         14: "https://openfontlicense.org/",
         16: FAMILY,
         17: label,
+    }
+    for key, value in values.items():
+        names.setName(value, key, 3, 1, 0x409)
+    font["name"] = names
+    font["head"].fontRevision = font_revision(release_version)
+
+
+def set_variable_names(font, italic, notices, release_version):
+    """Write the shared family name entries of a variable font."""
+    names = newTable("name")
+    names.names = []
+    style = "Italic" if italic else "Regular"
+    values = {
+        0: "\n".join(notices),
+        1: FAMILY,
+        2: style,
+        3: f"{release_version};{FILE_PREFIX}-{style}",
+        4: f"{FAMILY} {style}",
+        5: f"Version {font_revision(release_version):.4f}",
+        6: f"{FILE_PREFIX}-{style}",
+        13: license_terms(),
+        14: "https://openfontlicense.org/",
+        16: FAMILY,
+        17: style,
     }
     for key, value in values.items():
         names.setName(value, key, 3, 1, 0x409)
@@ -197,6 +241,111 @@ def add_stat(font, style):
         elidedFallbackName="Regular",
         macNames=False,
     )
+
+
+def add_variable_stat(font, italic):
+    """Describe the full weight range and italic relationship in a STAT table."""
+    weight_values = []
+    for weight_name, weight in WEIGHTS.items():
+        value = {"value": weight, "name": weight_name}
+        if weight == 400:
+            value["flags"] = 0x2  # ELIDABLE_AXIS_VALUE_NAME
+        weight_values.append(value)
+    if italic:
+        ital_value = {"value": 1, "name": "Italic"}
+    else:
+        ital_value = {"value": 0, "name": "Roman", "flags": 0x2, "linkedValue": 1.0}
+    buildStatTable(
+        font,
+        [
+            {"tag": "wght", "name": "Weight", "ordering": 0, "values": weight_values},
+            {"tag": "ital", "name": "Italic", "ordering": 1, "values": [ital_value]},
+        ],
+        elidedFallbackName="Regular",
+        macNames=False,
+    )
+
+
+def add_variable_tables(font, italic, slant_degrees):
+    """Replace the default master's style metadata with variable-font tables."""
+    instance_names = {
+        weight: (
+            STYLE_LABELS[style_for_weight(weight_name, italic)],
+            f"{FILE_PREFIX}-{style_for_weight(weight_name, italic)}",
+        )
+        for weight_name, weight in WEIGHTS.items()
+    }
+    axes = [
+        (
+            "wght",
+            float(min(WEIGHTS.values())),
+            float(WEIGHTS["Regular"]),
+            float(max(WEIGHTS.values())),
+            "Weight",
+        )
+    ]
+    instances = [
+        {
+            "location": {"wght": float(weight)},
+            "stylename": instance_names[weight][0],
+            "postscriptfontname": instance_names[weight][1],
+        }
+        for weight in WEIGHTS.values()
+    ]
+    FontBuilder(font=font).setupFvar(axes, instances)
+    avar = newTable("avar")
+    avar.segments = {"wght": {-1.0: -1.0, 0.0: 0.0, 1.0: 1.0}}
+    font["avar"] = avar
+    add_variable_stat(font, italic)
+
+    os2 = font["OS/2"]
+    os2.usWeightClass = 400
+    fs_selection = os2.fsSelection & ~(0x01 | 0x20 | 0x40)
+    if italic:
+        fs_selection |= 0x01
+        font["head"].macStyle |= 1 << 1
+        set_italic_metrics(font, slant_degrees)
+    else:
+        fs_selection |= 0x40
+        font["head"].macStyle &= ~(1 << 1)
+        font["post"].italicAngle = 0
+        font["hhea"].caretSlopeRise = 1000
+        font["hhea"].caretSlopeRun = 0
+    os2.fsSelection = fs_selection | 0x80
+    font["head"].macStyle &= ~1
+    os2.panose.bFamilyType = 2
+    os2.panose.bProportion = 9
+
+
+def build_variable_face(italic, master_paths, dest, release_version, slant_degrees):
+    """Build the upright or italic variable face from the static master files."""
+    designspace = DesignSpaceDocument()
+    axis = AxisDescriptor()
+    axis.name = "Weight"
+    axis.tag = "wght"
+    axis.minimum = float(min(WEIGHTS.values()))
+    axis.default = float(WEIGHTS["Regular"])
+    axis.maximum = float(max(WEIGHTS.values()))
+    designspace.addAxis(axis)
+    for weight_name, weight in WEIGHTS.items():
+        style = style_for_weight(weight_name, italic)
+        source = SourceDescriptor()
+        source.path = str(master_paths[style])
+        source.filename = str(master_paths[style])
+        source.name = style
+        source.familyName = FAMILY
+        source.styleName = STYLE_LABELS[style]
+        source.location = {"Weight": float(weight)}
+        designspace.addSource(source)
+
+    font, _, _ = varLib_build(designspace)
+    notice = font["name"].getDebugName(0)
+    set_variable_names(font, italic, [notice] if notice else [], release_version)
+    add_variable_tables(font, italic, slant_degrees)
+    if "DSIG" in font:
+        del font["DSIG"]
+    font["maxp"].recalc(font)
+    font.save(dest)
 
 
 def build_face(
@@ -276,10 +425,6 @@ def build_face(
     cmap[0x3000] = marker if visible_space else blank
     # Recursive already uses ss20 for its slashed zero, so visible space is ss19.
     add_substitution_feature(font, "ss19", cmap[0x3000], blank if visible_space else marker)
-    # Keep 0xProto-style code ligatures in dlig (off by default) so no code
-    # ligatures are active out of the box. Enabling dlig still points at our
-    # lookup, not Recursive's redrawn one.
-    add_spacing_ligatures(font, cmap, tag="dlig", exclusive=True, arrow_shaft=True)
     font.setGlyphOrder(list(glyf.glyphOrder))
     for name in glyf.glyphOrder:
         normalize_overlap(glyf[name])
@@ -350,6 +495,7 @@ def main():
     DIST.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=DIST) as tmp:
         paths = []
+        style_paths = {}
         for style in STYLES:
             path = Path(tmp) / f"{FILE_PREFIX}-{style}.ttf"
             build_face(
@@ -363,6 +509,7 @@ def main():
                 slant_degrees=slant_degrees,
             )
             paths.append(path)
+            style_paths[style] = path
 
         ascent = descent = 0
         for path in paths:
@@ -375,14 +522,27 @@ def main():
                 font["OS/2"].usWinDescent = descent
                 font.save(path.with_suffix(".tmp"))
             path.with_suffix(".tmp").replace(path)
-        for path in paths:
+
+        variable_paths = []
+        for italic in (False, True):
+            path = Path(tmp) / VARIABLE_FILES[italic]
+            masters = {}
+            for weight_name in WEIGHTS:
+                style = style_for_weight(weight_name, italic)
+                masters[style] = style_paths[style]
+            build_variable_face(italic, masters, path, release_version, slant_degrees)
+            variable_paths.append(path)
+
+        for path in paths + variable_paths:
             hint_latin(path)
-        for path in paths:
+        for path in paths + variable_paths:
             os.replace(path, DIST / path.name)
 
     copy_licenses()
     for style in STYLES:
         print(DIST / f"{FILE_PREFIX}-{style}.ttf")
+    for italic in (False, True):
+        print(DIST / VARIABLE_FILES[italic])
 
 
 if __name__ == "__main__":
