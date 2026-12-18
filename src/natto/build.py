@@ -298,6 +298,9 @@ def build_face(
     os2 = font["OS/2"]
     os2.recalcUnicodeRanges(font)
     os2.recalcCodePageRanges(font)
+    # Windows/GDI derives CJK fullwidth advances from xAvgCharWidth; keep it
+    # at the half-width cell instead of averaging half and fullwidth glyphs.
+    os2.xAvgCharWidth = half
     os2.usWeightClass = STYLES[style]
     bold = STYLES[style] == 700
     fs_selection = os2.fsSelection & ~(0x01 | 0x20 | 0x40)

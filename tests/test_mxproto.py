@@ -27,12 +27,13 @@ GLYPHS = CFG["glyphs"]
 
 
 def test_family_and_cell():
-    assert version(CFG) == "0.1.0"
+    assert version(CFG) == "0.1.1"
     for style, weight in STYLES.items():
         with TTFont(DIST / f"{FILE_PREFIX}-{style}.ttf") as font:
             cmap = font.getBestCmap()
             half = font["hmtx"][cmap[32]][0]
             assert half == 620
+            assert font["OS/2"].xAvgCharWidth == half
             assert font["head"].unitsPerEm == 1000
             assert font["hmtx"][cmap[ord("日")]][0] == 2 * half
             assert font["name"].getDebugName(1) == FAMILY

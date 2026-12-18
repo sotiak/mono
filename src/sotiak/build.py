@@ -300,6 +300,7 @@ def add_variable_tables(font, italic, slant_degrees):
 
     os2 = font["OS/2"]
     os2.usWeightClass = 400
+    os2.xAvgCharWidth = font["hmtx"][font.getBestCmap()[32]][0]
     fs_selection = os2.fsSelection & ~(0x01 | 0x20 | 0x40)
     if italic:
         fs_selection |= 0x01
@@ -433,7 +434,9 @@ def build_face(
     os2 = font["OS/2"]
     os2.recalcUnicodeRanges(font)
     os2.recalcCodePageRanges(font)
-    os2.recalcAvgCharWidth(font)
+    # Windows/GDI derives CJK fullwidth advances from xAvgCharWidth; a
+    # glyph-count average of mixed half/fullwidth fonts makes Japanese too wide.
+    os2.xAvgCharWidth = half
     os2.usWeightClass = STYLES[style]
     # Recursive has no PANOSE data; mark the instanced family as monospaced.
     os2.panose.bFamilyType = 2

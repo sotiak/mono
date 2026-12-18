@@ -1,6 +1,6 @@
 [project]
 name = "mono"
-version = "0.8.0"
+version = "0.8.1"
 description = "Build the Sotiak Mono, Natto, and mxproto programming fonts from Recursive, M PLUS 3, Noto Sans Mono, Noto Sans JP, and 0xProto."
 readme = "README.md"
 license = "OFL-1.1"

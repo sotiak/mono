@@ -17,7 +17,7 @@ visible_fullwidth_space = true  # U+3000の既定表示。反転はSotiakがss19
 nerd_icons = true  # 私用領域のアイコンを半角1セルで追加
 
 [mxproto]
-version = "0.1.0"
+version = "0.1.1"
 italic_degrees = 9  # 0xProto Italicのslant。和文もこの角度で傾ける
 
 [mxproto.japanese]
@@ -27,7 +27,7 @@ regular_weight = 420  # M PLUS 3の可変軸。0xProto Regularの画線に合わ
 bold_weight = 560  # 同Bold
 
 [natto]
-version = "0.4.0"
+version = "0.4.1"
 italic_degrees = 10  # Italic・Bold Italicで欧文と和文を傾ける角度。0で立体
 regular_weight = 385  # Noto Sans Monoの可変軸。和文の画線に合わせる
 bold_weight = 585  # 同Bold。素の700は和文より重い

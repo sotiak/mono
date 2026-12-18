@@ -68,6 +68,7 @@ def test_family_and_cell():
             cmap = font.getBestCmap()
             half = font["hmtx"][cmap[32]][0]
             assert half == HALF
+            assert font["OS/2"].xAvgCharWidth == half
             assert font["head"].unitsPerEm == 1000
             assert font["hmtx"][cmap[ord("日")]][0] == 2 * half
             assert font["name"].getDebugName(1) == legacy_family(style)

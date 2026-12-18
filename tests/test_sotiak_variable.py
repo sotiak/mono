@@ -68,6 +68,7 @@ def test_variable_metadata():
             }
 
             version = project_version()
+            assert font["OS/2"].xAvgCharWidth == 600
             assert font["name"].getDebugName(1) == FAMILY
             assert font["name"].getDebugName(2) == style
             assert font["name"].getDebugName(3) == f"{version};{FILE_PREFIX}-{style}"
